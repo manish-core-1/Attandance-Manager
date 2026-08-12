@@ -24,6 +24,54 @@ export function NotificationScheduler() {
   const user = useSettingsStore(state => state.user)
   
   const listenersAttached = useRef(false)
+  const processedParams = useRef(false)
+  
+  useEffect(() => {
+    // Check URL for actions opened by Service Worker
+    if (!processedParams.current) {
+      processedParams.current = true;
+      const urlParams = new URLSearchParams(window.location.search);
+      const action = urlParams.get('action');
+      const subjectId = urlParams.get('subjectId');
+      
+      if (action && subjectId && user) {
+        // Record attendance
+        const date = new Date().toISOString().split('T')[0];
+        db.attendance.addRecord(parseInt(subjectId), action as any, date).then(() => {
+          // Clear URL
+          window.history.replaceState({}, document.title, "/");
+        });
+      }
+      
+      const chatAction = urlParams.get('chatAction');
+      if (chatAction && user) {
+        // We'd save this to Firestore chat, but for now just clear
+        window.history.replaceState({}, document.title, "/");
+      }
+    }
+  }, [user]);
+
+  useEffect(() => {
+    // Listen for Service Worker messages
+    const handleServiceWorkerMessage = (event: MessageEvent) => {
+      if (!user) return;
+      const data = event.data;
+      if (data && data.type === 'ATTENDANCE_ACTION') {
+        const date = new Date().toISOString().split('T')[0];
+        db.attendance.addRecord(parseInt(data.subjectId), data.status as any, date);
+      }
+    };
+    
+    if ('serviceWorker' in navigator) {
+      navigator.serviceWorker.addEventListener('message', handleServiceWorkerMessage);
+    }
+    
+    return () => {
+      if ('serviceWorker' in navigator) {
+        navigator.serviceWorker.removeEventListener('message', handleServiceWorkerMessage);
+      }
+    }
+  }, [user]);
   
   // Generic in-app notification state for testing or foreground alerts
   const [inAppNotice, setInAppNotice] = useState<{ 

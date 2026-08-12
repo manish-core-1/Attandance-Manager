@@ -13,52 +13,26 @@ self.addEventListener('notificationclick', (event) => {
   
   if (action === 'mark_present' || action === 'mark_absent' || action === 'mark_cancelled') {
     const status = action.replace('mark_', '')
-    // Record attendance directly into IndexedDB without opening the app
     event.waitUntil(
-      new Promise((resolve, reject) => {
-        const request = indexedDB.open('SmartAttendanceDB')
-        request.onsuccess = (e: any) => {
-          const db = e.target.result
-          const tx = db.transaction('attendance', 'readwrite')
-          const store = tx.objectStore('attendance')
-          store.add({
-            subjectId: data.subjectId,
-            date: new Date().toISOString().split('T')[0],
-            status: status,
-            timestamp: Date.now()
-          })
-          tx.oncomplete = () => {
-            self.clients.matchAll().then(clients => {
-              clients.forEach(client => client.postMessage({ type: 'ATTENDANCE_UPDATED' }))
-            })
-            resolve(true)
-          }
-          tx.onerror = () => reject()
+      self.clients.matchAll({ type: 'window' }).then((clientList) => {
+        // Try to find an open window and send a message
+        for (const client of clientList) {
+          client.postMessage({ type: 'ATTENDANCE_ACTION', status, subjectId: data.subjectId })
+          return; // Don't focus automatically unless they click the main body
         }
+        // If no window is open, open one with query params so the app can process it
+        if (self.clients.openWindow) return self.clients.openWindow(`/?action=${status}&subjectId=${data.subjectId}`)
       })
     )
   } else if (action && action.startsWith('custom_')) {
     const responseOpt = action.replace('custom_', '')
     event.waitUntil(
-      new Promise((resolve, reject) => {
-        const request = indexedDB.open('SmartAttendanceDB')
-        request.onsuccess = (e: any) => {
-          const db = e.target.result
-          const tx = db.transaction('chatMessages', 'readwrite')
-          const store = tx.objectStore('chatMessages')
-          store.add({
-            text: `(Responded via Notification): ${responseOpt}`,
-            sender: 'user',
-            timestamp: Date.now()
-          })
-          tx.oncomplete = () => {
-            self.clients.matchAll().then(clients => {
-              clients.forEach(client => client.postMessage({ type: 'CHAT_UPDATED' }))
-            })
-            resolve(true)
-          }
-          tx.onerror = () => reject()
+      self.clients.matchAll({ type: 'window' }).then((clientList) => {
+        for (const client of clientList) {
+          client.postMessage({ type: 'CHAT_ACTION', response: responseOpt })
+          return;
         }
+        if (self.clients.openWindow) return self.clients.openWindow(`/?chatAction=${responseOpt}`)
       })
     )
   } else {
