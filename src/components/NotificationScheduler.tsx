@@ -21,6 +21,7 @@ export function NotificationScheduler() {
     autoEveningEnabled, eveningTime,
     autoAfterClassEnabled
   } = useSettingsStore()
+  const user = useSettingsStore(state => state.user)
   
   const listenersAttached = useRef(false)
   
@@ -179,7 +180,7 @@ export function NotificationScheduler() {
 
     setupNativeNotifications();
     setupWebPush();
-  }, []);
+  }, [user]);
 
   useEffect(() => {
     if (!notificationsEnabled || !timetable || !subjects) return
