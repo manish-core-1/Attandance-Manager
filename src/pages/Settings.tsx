@@ -1,11 +1,14 @@
+import { useState } from 'react'
 import { useSettingsStore } from '../lib/store'
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '../components/ui/card'
 import { Button } from '../components/ui/button'
 import { db } from '../lib/db'
-import { Moon, Sun, Monitor, Bell } from 'lucide-react'
+import { Moon, Sun, Monitor, Bell, Bug } from 'lucide-react'
 
 export default function Settings() {
   const { theme, setTheme, notificationsEnabled, setNotificationsEnabled } = useSettingsStore()
+  const [debugLog, setDebugLog] = useState<string | null>(null);
+  const [isDebugging, setIsDebugging] = useState(false);
 
   const handleNotificationRequest = async () => {
     if (!('Notification' in window)) {
@@ -122,6 +125,46 @@ export default function Settings() {
               <p className="text-sm text-destructive mt-4 p-3 bg-destructive/10 rounded-md border border-destructive/20 font-medium">
                 Notifications are blocked by your browser. You need to enable them in your browser settings.
               </p>
+            )}
+          </CardContent>
+        </Card>
+
+        {/* Debug Section */}
+        <Card className="border-orange-500/50 bg-orange-500/5 dark:bg-orange-950/20">
+          <CardHeader>
+            <CardTitle className="text-orange-500 flex items-center gap-2">
+              <Bug className="w-5 h-5" /> Debug Background Pushes
+            </CardTitle>
+            <CardDescription>
+              Test your Netlify backend function to see why notifications fail when the app is closed.
+            </CardDescription>
+          </CardHeader>
+          <CardContent>
+            <Button 
+              variant="outline" 
+              className="w-full border-orange-500/50 hover:bg-orange-500/10 text-orange-600 dark:text-orange-400"
+              disabled={isDebugging}
+              onClick={async () => {
+                setIsDebugging(true);
+                setDebugLog("Pinging Netlify Cron Job...");
+                try {
+                  const res = await fetch('/.netlify/functions/notify');
+                  const text = await res.text();
+                  setDebugLog(`Status: ${res.status}\n\nResponse:\n${text}`);
+                } catch (e: any) {
+                  setDebugLog(`Network Error:\n${e.message}\nMake sure you are testing this on the deployed Netlify URL, not localhost.`);
+                } finally {
+                  setIsDebugging(false);
+                }
+              }}
+            >
+              {isDebugging ? 'Running...' : 'Trigger Netlify Cron Job Manually'}
+            </Button>
+            
+            {debugLog && (
+              <pre className="mt-4 p-4 bg-black/80 text-green-400 rounded-md text-xs overflow-x-auto whitespace-pre-wrap font-mono">
+                {debugLog}
+              </pre>
             )}
           </CardContent>
         </Card>
