@@ -98,7 +98,7 @@ export default async function handler(req: Request) {
   }
 }
 
-// Temporarily commented out for debugging so the button works
-// export const config: Config = {
-//   schedule: "*/5 * * * *",
-// };
+// Schedule this function to run every 5 minutes
+export const config: Config = {
+  schedule: "*/5 * * * *",
+};
