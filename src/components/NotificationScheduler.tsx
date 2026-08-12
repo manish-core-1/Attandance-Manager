@@ -166,7 +166,7 @@ export function NotificationScheduler() {
         const permission = await Notification.requestPermission();
         if (permission === 'granted') {
           const currentToken = await getToken(messaging, { 
-            vapidKey: 'PLACEHOLDER_VAPID_KEY' // TODO: Add actual VAPID key
+            vapidKey: 'BP8FU95-CTnnFZuKhAe7ZgdLdGYJdIMt1-wAk-Fqh_tprp9o6sWeqN7jcf5rPp08PWqgAo1ucdZVEriZaR-kfL8'
           });
           if (currentToken) {
             await db.users.savePushToken(currentToken, 'web');
