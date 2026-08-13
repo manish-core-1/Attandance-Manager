@@ -37,7 +37,12 @@ export function NotificationScheduler() {
       if (action && subjectId && user) {
         // Record attendance
         const date = new Date().toISOString().split('T')[0];
-        db.attendance.addRecord(parseInt(subjectId), action as any, date).then(() => {
+        db.attendance.add({
+          subjectId: subjectId,
+          date: date,
+          status: action as any,
+          timestamp: Date.now()
+        }).then(() => {
           // Clear URL
           window.history.replaceState({}, document.title, "/");
         });
@@ -58,7 +63,12 @@ export function NotificationScheduler() {
       const data = event.data;
       if (data && data.type === 'ATTENDANCE_ACTION') {
         const date = new Date().toISOString().split('T')[0];
-        db.attendance.addRecord(parseInt(data.subjectId), data.status as any, date);
+        db.attendance.add({
+          subjectId: data.subjectId,
+          date: date,
+          status: data.status as any,
+          timestamp: Date.now()
+        });
       }
     };
     
