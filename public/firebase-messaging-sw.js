@@ -15,11 +15,21 @@ const messaging = firebase.messaging();
 messaging.onBackgroundMessage((payload) => {
   console.log('[firebase-messaging-sw.js] Received background message ', payload);
   
-  const notificationTitle = payload.notification.title;
+  const notificationTitle = payload.notification?.title || payload.data?.title || 'Notification';
+  
+  let actions = [];
+  if (payload.data?.actions) {
+    try {
+      actions = JSON.parse(payload.data.actions);
+    } catch(e) {}
+  }
+
   const notificationOptions = {
-    body: payload.notification.body,
+    body: payload.notification?.body || payload.data?.body,
     icon: '/pwa-192x192.png',
-    badge: '/pwa-192x192.png'
+    badge: '/pwa-192x192.png',
+    data: payload.data, // Important so sw.ts can read data.subjectId
+    actions: actions
   };
 
   self.registration.showNotification(notificationTitle, notificationOptions);

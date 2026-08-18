@@ -38,10 +38,13 @@ export default async function handler(req: Request) {
       const tokens = Object.keys(userData.pushTokens || {});
       if (tokens.length === 0) continue;
 
+      // Fix Server Timezone: Netlify runs in UTC, user is in IST (UTC+5:30)
       const now = new Date();
-      const currentDay = now.getDay();
-      const todayISO = now.toISOString().split('T')[0];
-      const currentMinutes = now.getHours() * 60 + now.getMinutes();
+      // Add 5.5 hours to UTC time
+      const istTime = new Date(now.getTime() + (5.5 * 60 * 60 * 1000));
+      const currentDay = istTime.getDay();
+      const todayISO = istTime.toISOString().split('T')[0];
+      const currentMinutes = istTime.getHours() * 60 + istTime.getMinutes();
       
       // 1. Fetch user's custom notifications
       const pendingNotesSnapshot = await db.collection("customNotifications")
@@ -112,18 +115,14 @@ export default async function handler(req: Request) {
               title: `Class Ended: ${subjectName}`,
               body: `Did you attend your ${subjectName} class today?`,
             },
-            webpush: {
-              notification: {
-                data: {
-                  subjectId: entry.subjectId,
-                  type: 'AFTER_CLASS'
-                },
-                actions: [
-                  { action: 'mark_present', title: '✅ Present' },
-                  { action: 'mark_absent', title: '❌ Absent' },
-                  { action: 'mark_cancelled', title: '🚫 Cancelled' }
-                ]
-              }
+            data: {
+              subjectId: entry.subjectId,
+              type: 'AFTER_CLASS',
+              actions: JSON.stringify([
+                { action: 'mark_present', title: '✅ Present' },
+                { action: 'mark_absent', title: '❌ Absent' },
+                { action: 'mark_cancelled', title: '🚫 Cancelled' }
+              ])
             },
             tokens: tokens,
           };
