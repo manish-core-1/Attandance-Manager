@@ -34,3 +34,37 @@ messaging.onBackgroundMessage((payload) => {
 
   self.registration.showNotification(notificationTitle, notificationOptions);
 });
+
+self.addEventListener('notificationclick', (event) => {
+  event.notification.close();
+  
+  const action = event.action;
+  const data = event.notification.data;
+  
+  if (action === 'mark_present' || action === 'mark_absent' || action === 'mark_cancelled') {
+    const status = action.replace('mark_', '');
+    event.waitUntil(
+      self.clients.matchAll({ type: 'window' }).then((clientList) => {
+        for (const client of clientList) {
+          client.postMessage({ type: 'ATTENDANCE_ACTION', status, subjectId: data.subjectId });
+          return;
+        }
+        if (self.clients.openWindow) return self.clients.openWindow(`/?action=${status}&subjectId=${data.subjectId}`);
+      })
+    );
+  } else {
+    // Clicked main body, open app and show modal
+    event.waitUntil(
+      self.clients.matchAll({ type: 'window' }).then((clientList) => {
+        for (const client of clientList) {
+          client.postMessage({ type: 'SHOW_PROMPT', subjectId: data?.subjectId, title: event.notification.title, body: event.notification.body });
+          if ('focus' in client) return client.focus();
+        }
+        if (self.clients.openWindow) {
+           const subjectIdParam = data?.subjectId ? `&subjectId=${data.subjectId}` : '';
+           return self.clients.openWindow(`/?showPrompt=true${subjectIdParam}&title=${encodeURIComponent(event.notification.title)}&body=${encodeURIComponent(event.notification.body)}`);
+        }
+      })
+    );
+  }
+});

@@ -33,8 +33,17 @@ export function NotificationScheduler() {
       const urlParams = new URLSearchParams(window.location.search);
       const action = urlParams.get('action');
       const subjectId = urlParams.get('subjectId');
+      const showPrompt = urlParams.get('showPrompt');
       
-      if (action && subjectId && user) {
+      if (showPrompt === 'true' && subjectId) {
+         setInAppNotice({
+           title: urlParams.get('title') || 'Class Ended',
+           body: urlParams.get('body') || 'Did you attend this class today?',
+           actionTypeId: 'AFTER_CLASS',
+           subjectId: subjectId
+         });
+         window.history.replaceState({}, document.title, "/");
+      } else if (action && subjectId && user) {
         // Record attendance
         const date = new Date().toISOString().split('T')[0];
         db.attendance.add({
@@ -68,6 +77,13 @@ export function NotificationScheduler() {
           date: date,
           status: data.status as any,
           timestamp: Date.now()
+        });
+      } else if (data && data.type === 'SHOW_PROMPT') {
+        setInAppNotice({
+          title: data.title || 'Class Ended',
+          body: data.body || 'Did you attend this class today?',
+          actionTypeId: 'AFTER_CLASS',
+          subjectId: data.subjectId
         });
       }
     };
