@@ -86,9 +86,57 @@ export default async function handler(req: Request) {
         }
       }
       
+      // 2. Fetch Timetable for automatic class completion notifications
+      const timetableSnapshot = await db.collection("timetable")
+        .where("userId", "==", userId)
+        .where("dayOfWeek", "==", currentDay)
+        .get();
+
+      for (const entryDoc of timetableSnapshot.docs) {
+        const entry = entryDoc.data();
+        const timeToMinutes = (timeStr: string) => {
+          if (!timeStr) return -1;
+          const [h, m] = timeStr.split(':').map(Number);
+          return h * 60 + m;
+        };
+
+        const endMinutes = timeToMinutes(entry.endTime);
+        // If class ended, AND we haven't already notified them today
+        if (currentMinutes >= endMinutes && entry.lastNotifiedAt !== todayISO) {
+          
+          const subjectDoc = await db.collection("subjects").doc(entry.subjectId).get();
+          const subjectName = subjectDoc.exists ? subjectDoc.data()?.name : 'Class';
+
+          const message = {
+            notification: {
+              title: `Class Ended: ${subjectName}`,
+              body: `Did you attend your ${subjectName} class today?`,
+            },
+            webpush: {
+              notification: {
+                data: {
+                  subjectId: entry.subjectId,
+                  type: 'AFTER_CLASS'
+                },
+                actions: [
+                  { action: 'mark_present', title: '✅ Present' },
+                  { action: 'mark_absent', title: '❌ Absent' },
+                  { action: 'mark_cancelled', title: '🚫 Cancelled' }
+                ]
+              }
+            },
+            tokens: tokens,
+          };
+          
+          await messaging.sendEachForMulticast(message);
+          sentCount++;
+          
+          // Mark as notified today so it doesn't spam them every 5 mins
+          await entryDoc.ref.update({ lastNotifiedAt: todayISO });
+        }
+      }
+      
       // TODO: Implement similar logic for morning/evening summaries using Firebase data
-      // For morning/evening summary, you would need to store the user's Settings in Firestore as well.
-      // Currently settings (like morningTime) are only in localstorage (Zustand).
     }
 
     return new Response(`Cron completed. Sent ${sentCount} notifications.`, { status: 200 });
