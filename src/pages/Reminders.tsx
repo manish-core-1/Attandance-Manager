@@ -4,7 +4,7 @@ import { db } from '../lib/db'
 import { useSettingsStore } from '../lib/store'
 import { Card, CardContent } from '../components/ui/card'
 import { Button } from '../components/ui/button'
-import { Bell, Plus, Trash2, Clock, Sun, Moon, CheckCircle, CalendarIcon, BookOpen } from 'lucide-react'
+import { Bell, Plus, Trash2, Clock, Sun, Moon, CheckCircle, CalendarIcon, BookOpen, Edit2 } from 'lucide-react'
 import { Dialog } from '../components/ui/dialog'
 
 export default function Reminders() {
@@ -14,6 +14,7 @@ export default function Reminders() {
   const attendance = useLiveQuery<AttendanceRecord>('attendance')
   
   const [isAddOpen, setIsAddOpen] = useState(false)
+  const [editingId, setEditingId] = useState<string | null>(null)
   
   const [subjectId, setSubjectId] = useState<string>('')
   const [title, setTitle] = useState('') // Type (Quiz, Assignment, etc)
@@ -28,26 +29,47 @@ export default function Reminders() {
     autoAfterClassEnabled, setAutoAfterClassEnabled
   } = useSettingsStore()
 
+  const handleOpenAdd = () => {
+    setEditingId(null)
+    setSubjectId('')
+    setTitle('')
+    setBody('')
+    setDate('')
+    setTime('')
+    setIsAddOpen(true)
+  }
+
+  const handleOpenEdit = (reminder: CustomNotification) => {
+    setEditingId(reminder.id!)
+    setSubjectId(reminder.subjectId || '')
+    setTitle(reminder.title)
+    setBody(reminder.body)
+    setDate(reminder.scheduledDate)
+    setTime(reminder.scheduledTime)
+    setIsAddOpen(true)
+  }
+
   const handleAdd = async (e: React.FormEvent) => {
     e.preventDefault()
     if (!title.trim() || !date || !time.trim()) return
 
-    await db.customNotifications.add({
+    const data = {
       subjectId: subjectId === '' ? undefined : subjectId,
       title,
       body,
       scheduledDate: date,
       scheduledTime: time,
       options: ['Dismiss'],
-      status: 'pending'
-    })
+      status: 'pending' as const
+    }
+
+    if (editingId) {
+      await db.customNotifications.update(editingId, data)
+    } else {
+      await db.customNotifications.add(data)
+    }
 
     setIsAddOpen(false)
-    setTitle('')
-    setBody('')
-    setDate('')
-    setTime('')
-    setSubjectId('')
   }
 
   const handleDelete = async (id: string) => {
@@ -178,9 +200,11 @@ export default function Reminders() {
       {/* Custom Reminders Section */}
       <div className="space-y-4 pt-4 border-t border-slate-800">
         <div className="flex items-center justify-between">
-          <h2 className="text-lg font-bold">Custom Reminders</h2>
-          <Button onClick={() => setIsAddOpen(true)} className="gap-2 rounded-full h-8 px-3 text-xs">
-            <Plus className="w-3 h-3" /> Add
+          <h2 className="text-xl font-bold flex items-center gap-2">
+            <CalendarIcon className="w-5 h-5 text-primary" /> Custom Reminders
+          </h2>
+          <Button onClick={handleOpenAdd} size="sm" className="gap-1 rounded-full">
+            <Plus className="w-4 h-4" /> Add
           </Button>
         </div>
         
@@ -201,12 +225,20 @@ export default function Reminders() {
                       <h3 className="font-bold text-sm flex items-center gap-2">
                         {reminder.title}
                       </h3>
-                      <button 
-                        onClick={() => handleDelete(reminder.id!)}
-                        className="p-1.5 text-muted-foreground hover:text-red-500 hover:bg-red-500/10 rounded-full transition-colors flex-shrink-0"
-                      >
-                        <Trash2 className="w-4 h-4" />
-                      </button>
+                      <div className="flex items-center gap-1">
+                        <button 
+                          onClick={() => handleOpenEdit(reminder)}
+                          className="p-1.5 text-muted-foreground hover:text-primary hover:bg-primary/10 rounded-full transition-colors flex-shrink-0"
+                        >
+                          <Edit2 className="w-4 h-4" />
+                        </button>
+                        <button 
+                          onClick={() => handleDelete(reminder.id!)}
+                          className="p-1.5 text-muted-foreground hover:text-red-500 hover:bg-red-500/10 rounded-full transition-colors flex-shrink-0"
+                        >
+                          <Trash2 className="w-4 h-4" />
+                        </button>
+                      </div>
                     </div>
                     {subject && (
                       <p className="text-xs font-semibold text-primary mt-1 flex items-center gap-1">
@@ -235,7 +267,8 @@ export default function Reminders() {
 
       <Dialog open={isAddOpen} onClose={() => setIsAddOpen(false)}>
         <h2 className="text-xl font-bold flex items-center gap-2">
-          <Bell className="w-5 h-5" /> New Reminder
+          {editingId ? <Edit2 className="w-5 h-5" /> : <Bell className="w-5 h-5" />}
+          {editingId ? 'Edit Reminder' : 'New Reminder'}
         </h2>
         <form onSubmit={handleAdd} className="space-y-4 mt-4 max-h-[70vh] overflow-y-auto px-1">
           <div className="space-y-2">
