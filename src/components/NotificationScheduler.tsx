@@ -26,11 +26,14 @@ export function NotificationScheduler() {
   const listenersAttached = useRef(false)
   const processedParams = useRef(false)
   
+  // Capture search immediately before React Router has a chance to redirect
+  const [initialSearch] = useState(() => window.location.search)
+  
   useEffect(() => {
     // Check URL for actions opened by Service Worker
     if (!processedParams.current) {
       processedParams.current = true;
-      const urlParams = new URLSearchParams(window.location.search);
+      const urlParams = new URLSearchParams(initialSearch);
       const action = urlParams.get('action');
       const subjectId = urlParams.get('subjectId');
       const showPrompt = urlParams.get('showPrompt');
@@ -42,7 +45,7 @@ export function NotificationScheduler() {
            actionTypeId: 'AFTER_CLASS',
            subjectId: subjectId
          });
-         window.history.replaceState({}, document.title, "/");
+         window.history.replaceState({}, document.title, window.location.pathname);
       } else if (action && subjectId && user) {
         // Record attendance
         const date = new Date().toISOString().split('T')[0];
@@ -53,16 +56,16 @@ export function NotificationScheduler() {
           timestamp: Date.now()
         }).then(() => {
           // Clear URL
-          window.history.replaceState({}, document.title, "/");
+          window.history.replaceState({}, document.title, window.location.pathname);
         });
       } else if (action === 'reschedule_reminder' && user && urlParams.get('reminderId')) {
-        window.history.replaceState({}, document.title, "/");
+        window.history.replaceState({}, document.title, window.location.pathname);
         window.location.href = `/reminders?edit=${urlParams.get('reminderId')}`;
       }
       
       const chatAction = urlParams.get('chatAction');
       if (chatAction && user) {
-        window.history.replaceState({}, document.title, "/");
+        window.history.replaceState({}, document.title, window.location.pathname);
       }
     }
   }, [user]);
@@ -81,7 +84,7 @@ export function NotificationScheduler() {
           timestamp: Date.now()
         });
       } else if (data && data.type === 'RESCHEDULE_REMINDER') {
-        window.history.replaceState({}, document.title, "/");
+        window.history.replaceState({}, document.title, window.location.pathname);
         window.location.href = `/reminders?edit=${data.reminderId}`;
       } else if (data && data.type === 'SHOW_PROMPT') {
         setInAppNotice({

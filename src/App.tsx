@@ -53,7 +53,7 @@ export default function App() {
         {/* <Route path="/login" element={<Login />} /> */}
         {/* <Route path="/" element={<PrivateRoute><Layout /></PrivateRoute>}> */}
         <Route path="/" element={<Layout />}>
-          <Route index element={<Navigate to="/dashboard" replace />} />
+          <Route index element={<Navigate to={`/dashboard${window.location.search}`} replace />} />
           <Route path="dashboard" element={<Dashboard />} />
           <Route path="timetable" element={<Timetable />} />
           <Route path="statistics" element={<Statistics />} />
