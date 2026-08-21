@@ -2,13 +2,27 @@ import { Outlet, NavLink, useNavigate, useLocation } from 'react-router-dom'
 import { Home, Calendar, Settings, BarChart2, Bell } from 'lucide-react'
 import { cn } from '../lib/utils'
 import { useSettingsStore } from '../lib/store'
-import { useEffect } from 'react'
+import { useEffect, useState } from 'react'
 import { NotificationScheduler } from './NotificationScheduler'
 
 export function Layout() {
   const { theme } = useSettingsStore()
   const navigate = useNavigate()
   const location = useLocation()
+  
+  const [settingsRotation, setSettingsRotation] = useState(0)
+  
+  const handleSettingsClick = () => {
+    setSettingsRotation(prev => prev + 180)
+    if (location.pathname === '/settings') {
+      navigate(-1)
+      setTimeout(() => {
+        if (location.pathname === '/settings') navigate('/dashboard')
+      }, 100)
+    } else {
+      navigate('/settings')
+    }
+  }
 
   useEffect(() => {
     const root = window.document.documentElement
@@ -36,23 +50,16 @@ export function Layout() {
       <header className="md:hidden flex items-center justify-between h-14 px-4 glass border-b border-border/50 sticky top-0 z-50 shrink-0">
          <div className="font-bold text-lg tracking-tight bg-gradient-to-br from-primary to-blue-500 bg-clip-text text-transparent">Attandance.</div>
          <button 
-           onClick={() => {
-             if (location.pathname === '/settings') {
-               navigate(-1); // Try to go back
-               // Fallback if history is empty is tricky, but within a PWA session, back works well
-               setTimeout(() => {
-                 if (location.pathname === '/settings') navigate('/dashboard');
-               }, 100);
-             } else {
-               navigate('/settings');
-             }
-           }} 
+           onClick={handleSettingsClick} 
            className={cn(
              "transition-colors",
              location.pathname === '/settings' ? "text-primary" : "text-muted-foreground hover:text-foreground"
            )}
          >
-           <Settings className="w-6 h-6" />
+           <Settings 
+             className="w-6 h-6 transition-transform duration-500 ease-in-out" 
+             style={{ transform: `rotate(${settingsRotation}deg)` }} 
+           />
          </button>
       </header>
 
@@ -108,20 +115,16 @@ export function Layout() {
         </div>
         <div className="p-4 mt-auto border-t border-border/50">
           <button
-            onClick={() => {
-              if (location.pathname === '/settings') {
-                navigate(-1);
-                setTimeout(() => { if (location.pathname === '/settings') navigate('/dashboard'); }, 100);
-              } else {
-                navigate('/settings');
-              }
-            }}
+            onClick={handleSettingsClick}
             className={cn(
               "flex items-center space-x-3 px-4 py-3 rounded-xl transition-all duration-300 w-full",
               location.pathname === '/settings' ? "bg-primary/10 text-primary font-semibold shadow-sm" : "text-muted-foreground hover:bg-accent hover:text-foreground"
             )}
           >
-            <Settings className="w-5 h-5" />
+            <Settings 
+              className="w-5 h-5 transition-transform duration-500 ease-in-out" 
+              style={{ transform: `rotate(${settingsRotation}deg)` }} 
+            />
             <span>Settings</span>
           </button>
         </div>
