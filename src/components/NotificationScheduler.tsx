@@ -381,14 +381,14 @@ export function NotificationScheduler() {
             
             {inAppNotice.actionTypeId === 'AFTER_CLASS' ? (
               <div className="flex flex-col w-full gap-3 mt-6">
-                <Button onClick={() => handlePollResponse('present')} variant="outline" className="w-full h-12 bg-transparent hover:bg-green-500/10 text-green-500 dark:text-green-500 font-bold text-lg border-slate-700/50">
+                <Button onClick={() => handlePollResponse('present')} variant="outline" className="w-full h-12 bg-transparent hover:bg-green-500/10 text-green-500 font-bold text-lg border-border">
                   <Check className="w-5 h-5 mr-2 text-green-500" /> Yes, Present
                 </Button>
-                <Button onClick={() => handlePollResponse('absent')} variant="outline" className="w-full h-12 bg-transparent hover:bg-red-500/10 text-red-500 dark:text-red-500 font-bold text-lg border-slate-700/50">
+                <Button onClick={() => handlePollResponse('absent')} variant="outline" className="w-full h-12 bg-transparent hover:bg-red-500/10 text-red-500 font-bold text-lg border-border">
                   <X className="w-5 h-5 mr-2 text-red-500" /> No, Absent
                 </Button>
-                <Button onClick={() => handlePollResponse('cancelled')} variant="outline" className="w-full h-12 bg-transparent hover:bg-slate-800 text-white font-bold text-lg border-slate-700/50">
-                  <div className="border border-white text-white rounded-full p-0.5 mr-2">
+                <Button onClick={() => handlePollResponse('cancelled')} variant="outline" className="w-full h-12 bg-transparent hover:bg-accent text-foreground font-bold text-lg border-border">
+                  <div className="border border-foreground text-foreground rounded-full p-0.5 mr-2">
                     <X className="w-3 h-3" />
                   </div>
                    Class Cancelled

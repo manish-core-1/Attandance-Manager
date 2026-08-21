@@ -104,19 +104,19 @@ export default function Dashboard() {
               <MoreVertical className="w-5 h-5" />
             </Button>
           </DropdownMenuTrigger>
-          <DropdownMenuContent align="end" className="w-48 bg-slate-800 text-white border-slate-700 shadow-xl">
-            <DropdownMenuItem onClick={() => setIsGlobalTargetOpen(true)} className="cursor-pointer gap-2 hover:bg-slate-700 focus:bg-slate-700 focus:text-white">
-              <Target className="w-4 h-4" /> Set Target
+          <DropdownMenuContent align="end" className="w-48 shadow-xl">
+            <DropdownMenuItem onClick={() => setIsGlobalTargetOpen(true)} className="cursor-pointer gap-2">
+              <Target className="w-4 h-4" /> Global Target
             </DropdownMenuItem>
-            <DropdownMenuItem onClick={handleShare} className="cursor-pointer gap-2 hover:bg-slate-700 focus:bg-slate-700 focus:text-white">
-              <Share2 className="w-4 h-4" /> Share App
+            <DropdownMenuItem onClick={handleShare} className="cursor-pointer gap-2">
+              <Share2 className="w-4 h-4" /> Share Dashboard
             </DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>
       </div>
 
       {/* Summary Card */}
-      <Card className="bg-slate-900 border-none text-white shadow-md">
+      <Card className="shadow-md">
         <CardContent className="p-4 flex flex-col gap-4">
           <div className="flex justify-between items-start">
             <div className="space-y-1">
@@ -346,7 +346,7 @@ function SubjectCard({ subject, records }: { subject: Subject, records: Attendan
 
   return (
     <>
-      <Card className="bg-slate-900 border-none text-white shadow-sm overflow-hidden flex flex-row items-stretch min-h-[140px]">
+      <Card className="shadow-sm overflow-hidden flex flex-row items-stretch min-h-[140px]">
         {/* Left Content Area */}
         <div className="flex-1 p-4 pr-2 flex flex-col justify-between">
           <div>
@@ -354,10 +354,10 @@ function SubjectCard({ subject, records }: { subject: Subject, records: Attendan
               <div className="w-1 h-4 bg-red-500 rounded-sm"></div>
               <h3 className="font-bold text-lg leading-tight">{subject.name}</h3>
             </div>
-            <div className="text-sm font-medium text-gray-200 mb-2">
+            <div className="text-sm font-medium text-muted-foreground mb-2">
               Attandance: {present}/{total}
             </div>
-            <div className="text-sm text-gray-400 leading-snug">
+            <div className="text-sm text-muted-foreground/80 leading-snug">
               {verdictMessage}
             </div>
           </div>
@@ -396,22 +396,22 @@ function SubjectCard({ subject, records }: { subject: Subject, records: Attendan
                   <MoreVertical className="w-4 h-4" />
                 </button>
               </DropdownMenuTrigger>
-              <DropdownMenuContent align="end" className="w-48 bg-slate-800 text-white border-slate-700">
+              <DropdownMenuContent align="end" className="w-48">
                 <DropdownMenuItem onClick={() => {
                   setEditSubjectName(subject.name)
                   setEditSubjectTarget(subject.targetPercentage)
                   setIsEditSubjectOpen(true)
-                }} className="cursor-pointer gap-2 hover:bg-slate-700 focus:bg-slate-700 focus:text-white">
+                }} className="cursor-pointer gap-2">
                   <Edit2 className="w-4 h-4" /> Edit Subject Details
                 </DropdownMenuItem>
-                <DropdownMenuItem onClick={openEdit} className="cursor-pointer gap-2 hover:bg-slate-700 focus:bg-slate-700 focus:text-white">
+                <DropdownMenuItem onClick={openEdit} className="cursor-pointer gap-2">
                   <Edit2 className="w-4 h-4" /> Edit Attandance
                 </DropdownMenuItem>
-                <DropdownMenuItem onClick={() => setIsResetOpen(true)} className="cursor-pointer gap-2 text-orange-400 hover:bg-slate-700 focus:bg-slate-700 focus:text-orange-400">
+                <DropdownMenuItem onClick={() => setIsResetOpen(true)} className="cursor-pointer gap-2 text-orange-500 focus:text-orange-500">
                   <RotateCcw className="w-4 h-4" /> Reset Attandance
                 </DropdownMenuItem>
-                <DropdownMenuSeparator className="bg-slate-700" />
-                <DropdownMenuItem onClick={handleDelete} className="cursor-pointer gap-2 text-red-400 hover:bg-slate-700 focus:bg-slate-700 focus:text-red-400">
+                <DropdownMenuSeparator />
+                <DropdownMenuItem onClick={handleDelete} className="cursor-pointer gap-2 text-destructive focus:text-destructive">
                   <Trash2 className="w-4 h-4" /> Delete Subject
                 </DropdownMenuItem>
               </DropdownMenuContent>
