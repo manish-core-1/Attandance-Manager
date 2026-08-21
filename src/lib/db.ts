@@ -142,6 +142,10 @@ export const db = {
       const docRef = await addDoc(collection(firestore, 'timetable'), { ...data, userId: user.uid });
       return docRef.id;
     },
+    update: async (id: string, data: Partial<TimetableEntry>) => {
+      const { updateDoc, doc } = await import('firebase/firestore');
+      await updateDoc(doc(firestore, 'timetable', id), data);
+    },
     delete: async (id: string) => {
       await deleteDoc(doc(firestore, 'timetable', id));
     },

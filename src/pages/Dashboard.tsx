@@ -16,8 +16,8 @@ export default function Dashboard() {
   const [isAddOpen, setIsAddOpen] = useState(false)
   const [name, setName] = useState('')
   const [target, setTarget] = useState(75)
-  const [initialTotal, setInitialTotal] = useState(0)
-  const [initialPresent, setInitialPresent] = useState(0)
+  const [initialTotal, setInitialTotal] = useState<number | ''>('')
+  const [initialPresent, setInitialPresent] = useState<number | ''>('')
 
   const [isGlobalTargetOpen, setIsGlobalTargetOpen] = useState(false)
   const [globalTarget, setGlobalTarget] = useState(75)
@@ -36,17 +36,18 @@ export default function Dashboard() {
     const subjectId = await db.subjects.add({ name, targetPercentage: target, createdAt: Date.now() })
     
     // Create initial records if they specified prior attendance
-    if (initialTotal > 0) {
+    if (typeof initialTotal === 'number' && initialTotal > 0) {
       const newRecords: Omit<AttendanceRecord, 'id' | 'userId'>[] = []
       const now = Date.now()
       const dateStr = new Date().toISOString().split('T')[0]
+      const presentCount = typeof initialPresent === 'number' ? initialPresent : 0;
       
-      for(let i=0; i<initialPresent; i++) {
+      for(let i=0; i<presentCount; i++) {
         newRecords.push({ subjectId: subjectId as string, date: dateStr, status: 'present', timestamp: now - i*1000 })
       }
-      const absents = initialTotal - initialPresent
+      const absents = initialTotal - presentCount
       for(let i=0; i<absents; i++) {
-        newRecords.push({ subjectId: subjectId as string, date: dateStr, status: 'absent', timestamp: now - (initialPresent + i)*1000 })
+        newRecords.push({ subjectId: subjectId as string, date: dateStr, status: 'absent', timestamp: now - (presentCount + i)*1000 })
       }
       
       if (newRecords.length > 0) {
@@ -57,8 +58,8 @@ export default function Dashboard() {
     setIsAddOpen(false)
     setName('')
     setTarget(75)
-    setInitialTotal(0)
-    setInitialPresent(0)
+    setInitialTotal('')
+    setInitialPresent('')
   }
 
   const handleGlobalTargetSave = async (e: React.FormEvent) => {
@@ -140,7 +141,7 @@ export default function Dashboard() {
             No subjects yet. Click "Add Subject" to begin.
           </div>
         ) : (
-          subjects.map(subject => (
+          [...subjects].sort((a, b) => a.name.localeCompare(b.name)).map(subject => (
             <SubjectCard 
               key={subject.id} 
               subject={subject} 
@@ -183,11 +184,14 @@ export default function Dashboard() {
                 <input 
                   type="number" 
                   min="0" 
-                  value={initialTotal} 
+                  value={initialTotal === '' ? '' : initialTotal} 
                   onChange={e => {
-                    const newTotal = Number(e.target.value)
-                    setInitialTotal(newTotal)
-                    if (initialPresent > newTotal) setInitialPresent(newTotal)
+                    const val = e.target.value;
+                    const newTotal = val === '' ? '' : Number(val);
+                    setInitialTotal(newTotal);
+                    if (typeof newTotal === 'number' && typeof initialPresent === 'number' && initialPresent > newTotal) {
+                      setInitialPresent(newTotal);
+                    }
                   }} 
                   className="flex h-11 w-full rounded-md border border-input bg-transparent px-3 py-2 text-sm focus:border-primary outline-none" 
                 />
@@ -197,9 +201,12 @@ export default function Dashboard() {
                 <input 
                   type="number" 
                   min="0" 
-                  max={initialTotal}
-                  value={initialPresent} 
-                  onChange={e => setInitialPresent(Number(e.target.value))} 
+                  max={initialTotal === '' ? undefined : initialTotal}
+                  value={initialPresent === '' ? '' : initialPresent} 
+                  onChange={e => {
+                    const val = e.target.value;
+                    setInitialPresent(val === '' ? '' : Number(val));
+                  }} 
                   className="flex h-11 w-full rounded-md border border-input bg-transparent px-3 py-2 text-sm focus:border-primary outline-none" 
                 />
               </div>
@@ -253,10 +260,15 @@ function SubjectCard({ subject, records }: { subject: Subject, records: Attendan
   // Modals state
   const [isResetOpen, setIsResetOpen] = useState(false)
   const [isEditOpen, setIsEditOpen] = useState(false)
+  const [isEditSubjectOpen, setIsEditSubjectOpen] = useState(false)
   
-  // Edit state
+  // Edit Attendance state
   const [editPresent, setEditPresent] = useState(present)
   const [editTotal, setEditTotal] = useState(total)
+
+  // Edit Subject state
+  const [editSubjectName, setEditSubjectName] = useState(subject.name)
+  const [editSubjectTarget, setEditSubjectTarget] = useState(subject.targetPercentage)
 
   // Verdict calculation
   let verdictMessage = "Status: No classes tracked yet."
@@ -284,6 +296,16 @@ function SubjectCard({ subject, records }: { subject: Subject, records: Attendan
   const handleReset = async () => {
     await db.attendance.where({ subjectId: subject.id! }).delete()
     setIsResetOpen(false)
+  }
+
+  const handleEditSubjectSave = async (e: React.FormEvent) => {
+    e.preventDefault()
+    if (!editSubjectName.trim()) return
+    await db.subjects.update(subject.id!, {
+      name: editSubjectName,
+      targetPercentage: editSubjectTarget
+    })
+    setIsEditSubjectOpen(false)
   }
 
   const handleDelete = async () => {
@@ -375,6 +397,13 @@ function SubjectCard({ subject, records }: { subject: Subject, records: Attendan
                 </button>
               </DropdownMenuTrigger>
               <DropdownMenuContent align="end" className="w-48 bg-slate-800 text-white border-slate-700">
+                <DropdownMenuItem onClick={() => {
+                  setEditSubjectName(subject.name)
+                  setEditSubjectTarget(subject.targetPercentage)
+                  setIsEditSubjectOpen(true)
+                }} className="cursor-pointer gap-2 hover:bg-slate-700 focus:bg-slate-700 focus:text-white">
+                  <Edit2 className="w-4 h-4" /> Edit Subject Details
+                </DropdownMenuItem>
                 <DropdownMenuItem onClick={openEdit} className="cursor-pointer gap-2 hover:bg-slate-700 focus:bg-slate-700 focus:text-white">
                   <Edit2 className="w-4 h-4" /> Edit Attandance
                 </DropdownMenuItem>
@@ -390,6 +419,38 @@ function SubjectCard({ subject, records }: { subject: Subject, records: Attendan
           </div>
         </div>
       </Card>
+
+      {/* Edit Subject Modal */}
+      <Dialog open={isEditSubjectOpen} onClose={() => setIsEditSubjectOpen(false)}>
+        <h2 className="text-xl font-bold flex items-center gap-2">
+          <Edit2 className="w-5 h-5" /> Edit Subject Details
+        </h2>
+        <form onSubmit={handleEditSubjectSave} className="space-y-4 mt-4">
+          <div className="space-y-2">
+            <label className="text-sm font-semibold">Subject Name</label>
+            <input 
+              value={editSubjectName} 
+              onChange={e => setEditSubjectName(e.target.value)} 
+              className="flex h-11 w-full rounded-md border border-input bg-transparent px-3 py-2 text-sm focus:border-primary outline-none" 
+              required
+            />
+          </div>
+          <div className="space-y-2">
+            <label className="text-sm font-semibold">Target Percentage (%)</label>
+            <input 
+              type="number" min="1" max="100" 
+              value={editSubjectTarget} 
+              onChange={e => setEditSubjectTarget(Number(e.target.value))} 
+              className="flex h-11 w-full rounded-md border border-input bg-transparent px-3 py-2 text-sm focus:border-primary outline-none" 
+              required
+            />
+          </div>
+          <div className="flex justify-end gap-3 pt-4">
+            <Button type="button" variant="outline" onClick={() => setIsEditSubjectOpen(false)}>Cancel</Button>
+            <Button type="submit">Save Changes</Button>
+          </div>
+        </form>
+      </Dialog>
 
       {/* Edit Modal */}
       <Dialog open={isEditOpen} onClose={() => setIsEditOpen(false)}>

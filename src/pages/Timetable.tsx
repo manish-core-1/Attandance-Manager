@@ -4,7 +4,7 @@ import { db } from '../lib/db'
 import { Button } from '../components/ui/button'
 import { Card } from '../components/ui/card'
 import { Dialog } from '../components/ui/dialog'
-import { Plus, Trash2, Clock } from 'lucide-react'
+import { Plus, Trash2, Clock, Edit2 } from 'lucide-react'
 
 const DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday']
 
@@ -12,6 +12,7 @@ export default function Timetable() {
   const subjects = useLiveQuery<Subject>('subjects')
   const timetable = useLiveQuery<TimetableEntry>('timetable')
   const [isAddOpen, setIsAddOpen] = useState(false)
+  const [editingId, setEditingId] = useState<string | null>(null)
   
   const [subjectId, setSubjectId] = useState<string>('')
   const [dayOfWeek, setDayOfWeek] = useState<number>(1)
@@ -19,20 +20,50 @@ export default function Timetable() {
   const [endTime, setEndTime] = useState('')
   const [room, setRoom] = useState('')
 
-  const handleAdd = async (e: React.FormEvent) => {
-    e.preventDefault()
-    if (subjectId === '' || !startTime || !endTime) return
-    await db.timetable.add({
-      subjectId: subjectId,
-      dayOfWeek,
-      startTime,
-      endTime,
-      room
-    })
-    setIsAddOpen(false)
+  const handleStartTimeChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const val = e.target.value;
+    setStartTime(val);
+    if (val) {
+      const [h, m] = val.split(':').map(Number);
+      const newH = (h + 1) % 24;
+      setEndTime(`${newH.toString().padStart(2, '0')}:${m.toString().padStart(2, '0')}`);
+    }
+  }
+
+  const handleOpenAdd = () => {
+    setEditingId(null)
+    setSubjectId('')
+    setDayOfWeek(1)
     setStartTime('')
     setEndTime('')
     setRoom('')
+    setIsAddOpen(true)
+  }
+
+  const handleOpenEdit = (cls: TimetableEntry) => {
+    setEditingId(cls.id!)
+    setSubjectId(cls.subjectId)
+    setDayOfWeek(cls.dayOfWeek)
+    setStartTime(cls.startTime)
+    setEndTime(cls.endTime)
+    setRoom(cls.room || '')
+    setIsAddOpen(true)
+  }
+
+  const handleAdd = async (e: React.FormEvent) => {
+    e.preventDefault()
+    if (subjectId === '' || !startTime || !endTime) return
+    
+    if (editingId) {
+      await db.timetable.update(editingId, {
+        subjectId, dayOfWeek, startTime, endTime, room
+      })
+    } else {
+      await db.timetable.add({
+        subjectId, dayOfWeek, startTime, endTime, room
+      })
+    }
+    setIsAddOpen(false)
   }
 
   const handleDelete = async (id: string) => {
@@ -46,7 +77,7 @@ export default function Timetable() {
           <h1 className="text-3xl font-bold tracking-tight">Timetable</h1>
           <p className="text-muted-foreground mt-1">Schedule your classes to automate notifications.</p>
         </div>
-        <Button onClick={() => setIsAddOpen(true)} className="gap-2 rounded-full">
+        <Button onClick={handleOpenAdd} className="gap-2 rounded-full">
           <Plus className="w-4 h-4" /> Add Class
         </Button>
       </div>
@@ -76,9 +107,14 @@ export default function Timetable() {
                           </p>
                         </div>
                       </div>
-                      <button onClick={() => handleDelete(cls.id!)} className="p-2 hover:bg-destructive/10 text-muted-foreground hover:text-destructive rounded-full transition-colors">
-                        <Trash2 className="w-5 h-5" />
-                      </button>
+                      <div className="flex gap-2">
+                        <button onClick={() => handleOpenEdit(cls)} className="p-2 hover:bg-primary/10 text-muted-foreground hover:text-primary rounded-full transition-colors">
+                          <Edit2 className="w-5 h-5" />
+                        </button>
+                        <button onClick={() => handleDelete(cls.id!)} className="p-2 hover:bg-destructive/10 text-muted-foreground hover:text-destructive rounded-full transition-colors">
+                          <Trash2 className="w-5 h-5" />
+                        </button>
+                      </div>
                     </Card>
                   )
                 })}
@@ -94,7 +130,7 @@ export default function Timetable() {
       </div>
 
       <Dialog open={isAddOpen} onClose={() => setIsAddOpen(false)}>
-        <h2 className="text-xl font-bold">Add Class to Schedule</h2>
+        <h2 className="text-xl font-bold">{editingId ? 'Edit Class Schedule' : 'Add Class to Schedule'}</h2>
         <form onSubmit={handleAdd} className="space-y-4 mt-4">
           <div className="space-y-2">
             <label className="text-sm font-semibold">Subject</label>
@@ -124,7 +160,7 @@ export default function Timetable() {
               <input 
                 type="time" 
                 value={startTime} 
-                onChange={e => setStartTime(e.target.value)} 
+                onChange={handleStartTimeChange} 
                 className="flex h-11 w-full rounded-md border border-input bg-transparent px-3 py-2 text-sm focus:border-primary outline-none" 
                 required
               />
