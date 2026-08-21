@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useState, useEffect } from 'react'
 import { useLiveQuery, type CustomNotification, type TimetableEntry, type AttendanceRecord, type Subject } from '../lib/db'
 import { db } from '../lib/db'
 import { useSettingsStore } from '../lib/store'
@@ -6,6 +6,7 @@ import { Card, CardContent } from '../components/ui/card'
 import { Button } from '../components/ui/button'
 import { Bell, Plus, Trash2, Clock, Sun, Moon, CheckCircle, CalendarIcon, BookOpen, Edit2 } from 'lucide-react'
 import { Dialog } from '../components/ui/dialog'
+import { useSearchParams } from 'react-router-dom'
 
 export default function Reminders() {
   const reminders = useLiveQuery<CustomNotification>('customNotifications')
@@ -13,6 +14,7 @@ export default function Reminders() {
   const timetable = useLiveQuery<TimetableEntry>('timetable')
   const attendance = useLiveQuery<AttendanceRecord>('attendance')
   
+  const [searchParams, setSearchParams] = useSearchParams()
   const [isAddOpen, setIsAddOpen] = useState(false)
   const [editingId, setEditingId] = useState<string | null>(null)
   
@@ -28,6 +30,23 @@ export default function Reminders() {
     autoEveningEnabled, setAutoEveningEnabled, eveningTime, setEveningTime,
     autoAfterClassEnabled, setAutoAfterClassEnabled
   } = useSettingsStore()
+
+  useEffect(() => {
+    const editId = searchParams.get('edit');
+    if (editId && reminders && reminders.length > 0) {
+      const reminderToEdit = reminders.find(r => r.id === editId);
+      if (reminderToEdit && !isAddOpen) {
+        setEditingId(reminderToEdit.id!)
+        setSubjectId(reminderToEdit.subjectId || '')
+        setTitle(reminderToEdit.title)
+        setBody(reminderToEdit.body)
+        setDate(reminderToEdit.scheduledDate)
+        setTime(reminderToEdit.scheduledTime)
+        setIsAddOpen(true)
+        setSearchParams(new URLSearchParams());
+      }
+    }
+  }, [searchParams, reminders, isAddOpen, setSearchParams]);
 
   const handleOpenAdd = () => {
     setEditingId(null)

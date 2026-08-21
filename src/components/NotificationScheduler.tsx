@@ -55,11 +55,13 @@ export function NotificationScheduler() {
           // Clear URL
           window.history.replaceState({}, document.title, "/");
         });
+      } else if (action === 'reschedule_reminder' && user && urlParams.get('reminderId')) {
+        window.history.replaceState({}, document.title, "/");
+        window.location.href = `/reminders?edit=${urlParams.get('reminderId')}`;
       }
       
       const chatAction = urlParams.get('chatAction');
       if (chatAction && user) {
-        // We'd save this to Firestore chat, but for now just clear
         window.history.replaceState({}, document.title, "/");
       }
     }
@@ -78,6 +80,9 @@ export function NotificationScheduler() {
           status: data.status as any,
           timestamp: Date.now()
         });
+      } else if (data && data.type === 'RESCHEDULE_REMINDER') {
+        window.history.replaceState({}, document.title, "/");
+        window.location.href = `/reminders?edit=${data.reminderId}`;
       } else if (data && data.type === 'SHOW_PROMPT') {
         setInAppNotice({
           title: data.title || 'Class Ended',
@@ -104,7 +109,8 @@ export function NotificationScheduler() {
     title: string, 
     body: string, 
     actionTypeId?: string, 
-    subjectId?: string 
+    subjectId?: string,
+    reminderId?: string
   } | null>(null)
 
   const handlePollResponse = async (status: 'present' | 'absent' | 'cancelled') => {
@@ -128,7 +134,8 @@ export function NotificationScheduler() {
         title, 
         body, 
         actionTypeId, 
-        subjectId: extraData?.subjectId 
+        subjectId: extraData?.subjectId,
+        reminderId: extraData?.reminderId
       })
 
       if (Capacitor.isNativePlatform()) {
@@ -163,6 +170,11 @@ export function NotificationScheduler() {
                 { action: 'mark_present', title: '✅ Present' },
                 { action: 'mark_absent', title: '❌ Absent' },
                 { action: 'mark_cancelled', title: '🚫 Cancelled' }
+              ];
+            } else if (actionTypeId === 'CUSTOM_REMINDER') {
+              actions = [
+                { action: 'dismiss', title: 'Dismiss' },
+                { action: 'reschedule', title: 'Reschedule' }
               ];
             }
 
@@ -201,6 +213,13 @@ export function NotificationScheduler() {
               { id: 'mark_absent', title: '❌ Absent' },
               { id: 'mark_cancelled', title: '🚫 Cancelled' }
             ]
+          },
+          {
+            id: 'CUSTOM_REMINDER',
+            actions: [
+              { id: 'dismiss', title: 'Dismiss' },
+              { id: 'reschedule', title: 'Reschedule' }
+            ]
           }
         ]
       });
@@ -219,6 +238,8 @@ export function NotificationScheduler() {
               status: status as any,
               timestamp: Date.now()
             });
+          } else if (actionId === 'reschedule' && data?.reminderId) {
+            window.location.href = `/reminders?edit=${data.reminderId}`;
           }
         });
         
@@ -345,7 +366,7 @@ export function NotificationScheduler() {
             const subj = subjects.find(s => s.id === note.subjectId);
             if (subj) body = `[${subj.name}] ${body}`;
           }
-          triggerNotification(note.title, body)
+          triggerNotification(note.title, body, 'CUSTOM_REMINDER', { reminderId: note.id })
           await db.customNotifications.update(note.id!, { status: 'sent' })
         } else if (note.scheduledDate < todayISO) {
           // If the date has passed entirely, just mark it sent so it doesn't stay pending forever

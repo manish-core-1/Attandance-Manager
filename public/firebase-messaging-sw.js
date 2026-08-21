@@ -52,6 +52,18 @@ self.addEventListener('notificationclick', (event) => {
         if (self.clients.openWindow) return self.clients.openWindow(`/?action=${status}&subjectId=${data.subjectId}`);
       })
     );
+  } else if (action === 'reschedule' && data?.reminderId) {
+    event.waitUntil(
+      self.clients.matchAll({ type: 'window' }).then((clientList) => {
+        for (const client of clientList) {
+          client.postMessage({ type: 'RESCHEDULE_REMINDER', reminderId: data.reminderId });
+          if ('focus' in client) return client.focus();
+        }
+        if (self.clients.openWindow) return self.clients.openWindow(`/?action=reschedule_reminder&reminderId=${data.reminderId}`);
+      })
+    );
+  } else if (action === 'dismiss') {
+    // Do nothing, already closed
   } else {
     // Clicked main body, open app and show modal
     event.waitUntil(
