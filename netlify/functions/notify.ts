@@ -76,6 +76,14 @@ export default async function handler(req: Request) {
               title: note.title,
               body: body,
             },
+            data: {
+              type: 'CUSTOM_REMINDER',
+              reminderId: noteDoc.id,
+              actions: JSON.stringify([
+                { action: 'dismiss', title: 'Dismiss' },
+                { action: 'reschedule', title: 'Reschedule' }
+              ])
+            },
             tokens: tokens,
           };
           

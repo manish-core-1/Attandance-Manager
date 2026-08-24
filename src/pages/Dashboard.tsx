@@ -120,9 +120,9 @@ export default function Dashboard() {
         <CardContent className="p-4 flex flex-col gap-4">
           <div className="flex justify-between items-start">
             <div className="space-y-1">
-              <div className="text-sm font-medium text-gray-200">Target: {averageTarget}%</div>
-              <div className="text-sm font-medium text-gray-200">Total Attandance: {overallPercentage.toFixed(2)}%</div>
-              <div className="text-sm text-gray-400 mt-2">{currentDate}</div>
+              <div className="text-sm font-medium text-foreground">Target: {averageTarget}%</div>
+              <div className="text-sm font-medium text-foreground">Total Attandance: {overallPercentage.toFixed(2)}%</div>
+              <div className="text-sm text-muted-foreground mt-2">{currentDate}</div>
             </div>
             <Button 
               className="bg-[#17c92b] hover:bg-[#17c92b]/90 text-white font-bold text-xs px-4 h-9 shadow-sm" 
@@ -176,7 +176,7 @@ export default function Dashboard() {
               className="flex h-11 w-full rounded-md border border-input bg-transparent px-3 py-2 text-sm focus:border-primary outline-none" 
             />
           </div>
-          <div className="space-y-2 pt-2 border-t border-slate-800">
+          <div className="space-y-2 pt-2 border-t border-border">
             <label className="text-sm font-semibold text-muted-foreground block mb-2">Previous Attendance (Optional)</label>
             <div className="grid grid-cols-2 gap-3">
               <div className="space-y-1">
@@ -370,11 +370,11 @@ function SubjectCard({ subject, records }: { subject: Subject, records: Attendan
               value={percentage} 
               size={60} 
               strokeWidth={5} 
-              className={isDanger ? '[&_circle.stroke-primary]:stroke-emerald-400' : '[&_circle.stroke-primary]:stroke-emerald-400'} 
+              className={isDanger ? '[&_circle.stroke-primary]:stroke-red-500' : '[&_circle.stroke-primary]:stroke-emerald-400'} 
             />
-            {/* The mockup shows a teal/emerald green progress ring. Using tailwind stroke overrides */}
             <style>{`
               .stroke-emerald-400 { stroke: #10b981 !important; }
+              .stroke-red-500 { stroke: #ef4444 !important; }
             `}</style>
           </div>
           <div className="flex gap-2 items-center justify-end w-full">
@@ -392,7 +392,7 @@ function SubjectCard({ subject, records }: { subject: Subject, records: Attendan
             </button>
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
-                <button className="w-6 h-6 flex items-center justify-center text-gray-400 hover:text-white transition-colors">
+                <button className="w-6 h-6 flex items-center justify-center text-muted-foreground hover:text-foreground transition-colors">
                   <MoreVertical className="w-4 h-4" />
                 </button>
               </DropdownMenuTrigger>

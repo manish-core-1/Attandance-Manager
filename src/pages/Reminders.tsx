@@ -135,8 +135,9 @@ export default function Reminders() {
         message = `You attended ${attendedCount} out of ${scheduledCount} scheduled class${scheduledCount !== 1 ? 'es' : ''} today (${uniqueNames}).`
       }
       trigger('Daily Wrap-Up', message)
-    } else if (type === 'after-class') {
-      trigger('Class Ended: Example Subject', 'Did you attend your Example Subject class today?', 'AFTER_CLASS', { subjectId: 0, type: 'AFTER_CLASS' })
+      const subjectId = subjects && subjects.length > 0 ? subjects[0].id : 'mock_subject_id'
+      const subjectName = subjects && subjects.length > 0 ? subjects[0].name : 'Example Subject'
+      trigger(`Class Ended: ${subjectName}`, `Did you attend your ${subjectName} class today?`, 'AFTER_CLASS', { subjectId, type: 'AFTER_CLASS' })
     }
   }
 
@@ -163,7 +164,7 @@ export default function Reminders() {
               </div>
               <label className="relative inline-flex items-center cursor-pointer">
                 <input type="checkbox" className="sr-only peer" checked={autoMorningEnabled} onChange={(e) => setAutoMorningEnabled(e.target.checked)} />
-                <div className="w-11 h-6 bg-slate-700 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-primary"></div>
+                <div className="w-11 h-6 bg-muted border border-input peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-primary"></div>
               </label>
             </div>
             <p className="text-sm text-muted-foreground">Receive a daily breakdown of today's schedule.</p>
@@ -184,7 +185,7 @@ export default function Reminders() {
               </div>
               <label className="relative inline-flex items-center cursor-pointer">
                 <input type="checkbox" className="sr-only peer" checked={autoAfterClassEnabled} onChange={(e) => setAutoAfterClassEnabled(e.target.checked)} />
-                <div className="w-11 h-6 bg-slate-700 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-primary"></div>
+                <div className="w-11 h-6 bg-muted border border-input peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-primary"></div>
               </label>
             </div>
             <p className="text-sm text-muted-foreground">Automatically asks if you attended right when a class ends.</p>
@@ -204,7 +205,7 @@ export default function Reminders() {
               </div>
               <label className="relative inline-flex items-center cursor-pointer">
                 <input type="checkbox" className="sr-only peer" checked={autoEveningEnabled} onChange={(e) => setAutoEveningEnabled(e.target.checked)} />
-                <div className="w-11 h-6 bg-slate-700 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-primary"></div>
+                <div className="w-11 h-6 bg-muted border border-input peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-primary"></div>
               </label>
             </div>
             <p className="text-sm text-muted-foreground">Receive a summary of how many classes you attended today.</p>
@@ -217,7 +218,7 @@ export default function Reminders() {
       </div>
 
       {/* Custom Reminders Section */}
-      <div className="space-y-4 pt-4 border-t border-slate-800">
+      <div className="space-y-4 pt-4 border-t border-border">
         <div className="flex items-center justify-between">
           <h2 className="text-xl font-bold flex items-center gap-2">
             <CalendarIcon className="w-5 h-5 text-primary" /> Custom Reminders
@@ -228,7 +229,7 @@ export default function Reminders() {
         </div>
         
         {!reminders || reminders.length === 0 ? (
-          <div className="text-center py-6 text-muted-foreground text-sm flex flex-col items-center border border-dashed border-slate-700 rounded-lg">
+          <div className="text-center py-6 text-muted-foreground text-sm flex flex-col items-center border border-dashed border-border rounded-lg">
             <Bell className="w-8 h-8 text-muted-foreground/30 mb-2" />
             No custom reminders.
           </div>

@@ -137,11 +137,11 @@ export default function Timetable() {
             <select 
               value={subjectId} 
               onChange={e => setSubjectId(e.target.value)} 
-              className="flex h-11 w-full rounded-md border border-input bg-transparent px-3 py-2 text-sm focus:border-primary outline-none" 
+              className="flex h-11 w-full rounded-md border border-input bg-background text-foreground px-3 py-2 text-sm focus:border-primary outline-none" 
               required
             >
-              <option value="" disabled>Select a subject</option>
-              {subjects?.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}
+              <option value="" disabled className="bg-background text-foreground">Select a subject</option>
+              {subjects?.map(s => <option key={s.id} value={s.id} className="bg-background text-foreground">{s.name}</option>)}
             </select>
           </div>
           <div className="space-y-2">
@@ -149,9 +149,9 @@ export default function Timetable() {
             <select 
               value={dayOfWeek} 
               onChange={e => setDayOfWeek(Number(e.target.value))} 
-              className="flex h-11 w-full rounded-md border border-input bg-transparent px-3 py-2 text-sm focus:border-primary outline-none" 
+              className="flex h-11 w-full rounded-md border border-input bg-background text-foreground px-3 py-2 text-sm focus:border-primary outline-none" 
             >
-              {DAYS.map((d, i) => <option key={i} value={i}>{d}</option>)}
+              {DAYS.map((d, i) => <option key={i} value={i} className="bg-background text-foreground">{d}</option>)}
             </select>
           </div>
           <div className="grid grid-cols-2 gap-4">

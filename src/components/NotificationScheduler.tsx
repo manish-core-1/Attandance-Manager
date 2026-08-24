@@ -418,6 +418,24 @@ export function NotificationScheduler() {
                    Class Cancelled
                 </Button>
               </div>
+            ) : inAppNotice.actionTypeId === 'CUSTOM_REMINDER' ? (
+              <div className="flex w-full gap-3 mt-6">
+                <Button onClick={() => setInAppNotice(null)} variant="outline" className="flex-1 h-12 font-bold border-border">
+                  Dismiss
+                </Button>
+                <Button 
+                  onClick={() => {
+                    const id = inAppNotice.reminderId;
+                    setInAppNotice(null);
+                    if (id) {
+                      window.location.href = `/reminders?edit=${id}`;
+                    }
+                  }} 
+                  className="flex-1 h-12 font-bold bg-primary text-primary-foreground hover:bg-primary/90"
+                >
+                  Reschedule
+                </Button>
+              </div>
             ) : (
               <div className="w-full mt-6">
                 <Button onClick={() => setInAppNotice(null)} className="w-full h-12 font-bold text-lg">

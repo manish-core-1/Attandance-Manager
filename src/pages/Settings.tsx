@@ -32,7 +32,7 @@ export default function Settings() {
       
       // We need a dummy subject ID to test actions. If none, pass a mock one.
       const subjects = await db.subjects.toArray()
-      const subjectId = subjects.length > 0 ? subjects[0].id : 9999
+      const subjectId = subjects.length > 0 ? subjects[0].id : 'mock_subject_id'
       const subjectName = subjects.length > 0 ? subjects[0].name : "Thermodynamics"
 
       registration.showNotification(`Class Ended: ${subjectName}`, {

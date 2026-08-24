@@ -45,10 +45,10 @@ export default function Calculator() {
           <select 
             value={selectedSubjectId} 
             onChange={e => setSelectedSubjectId(e.target.value)} 
-            className="flex h-11 w-full rounded-md border border-input bg-transparent px-3 py-2 text-sm focus:border-primary outline-none" 
+            className="flex h-11 w-full rounded-md border border-input bg-background text-foreground px-3 py-2 text-sm focus:border-primary outline-none" 
           >
-            <option value="" disabled>Select a subject...</option>
-            {subjects.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}
+            <option value="" disabled className="bg-background text-foreground">Select a subject...</option>
+            {subjects.map(s => <option key={s.id} value={s.id} className="bg-background text-foreground">{s.name}</option>)}
           </select>
         </CardContent>
       </Card>

@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { collection, query, where, onSnapshot, addDoc, updateDoc, deleteDoc, doc, getDocs } from 'firebase/firestore';
+import { collection, query, where, onSnapshot, addDoc, updateDoc, deleteDoc, doc, getDocs, setDoc } from 'firebase/firestore';
 import { db as firestore } from './firebase';
 import { useSettingsStore } from './store';
 
@@ -143,7 +143,6 @@ export const db = {
       return docRef.id;
     },
     update: async (id: string, data: Partial<TimetableEntry>) => {
-      const { updateDoc, doc } = await import('firebase/firestore');
       await updateDoc(doc(firestore, 'timetable', id), data);
     },
     delete: async (id: string) => {
@@ -240,7 +239,6 @@ export const db = {
       const user = useSettingsStore.getState().user;
       if (!user) return;
       
-      const { setDoc } = await import('firebase/firestore');
       const docRef = doc(firestore, 'users', user.uid);
       
       // Use merge: true to avoid overwriting existing pushTokens
