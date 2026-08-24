@@ -18,6 +18,7 @@ export interface AttendanceRecord {
   date: string;
   status: 'present' | 'absent' | 'cancelled';
   timestamp: number;
+  pollId?: string;
 }
 
 export interface TimetableEntry {
@@ -103,6 +104,25 @@ export const db = {
     add: async (data: Omit<AttendanceRecord, 'id' | 'userId'>) => {
       const user = useSettingsStore.getState().user;
       if (!user) throw new Error("Must be logged in");
+
+      // Idempotent upsert: check if record already exists for this date and subject
+      const q = query(
+        collection(firestore, 'attendance'),
+        where("userId", "==", user.uid),
+        where("subjectId", "==", data.subjectId),
+        where("date", "==", data.date)
+      );
+      const snap = await getDocs(q);
+      if (!snap.empty) {
+        const existingDoc = snap.docs[0];
+        await updateDoc(existingDoc.ref, {
+          status: data.status,
+          timestamp: data.timestamp || Date.now(),
+          ...(data.pollId ? { pollId: data.pollId } : {})
+        });
+        return existingDoc.id;
+      }
+
       const docRef = await addDoc(collection(firestore, 'attendance'), { ...data, userId: user.uid });
       return docRef.id;
     },

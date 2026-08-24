@@ -39,20 +39,50 @@ self.addEventListener('notificationclick', (event) => {
   event.notification.close();
   
   const action = event.action;
-  const data = event.notification.data;
+  const data = event.notification.data || {};
+  const todayISO = data.date || new Date().toISOString().split('T')[0];
+  const pollId = data.pollId || (data.subjectId ? `poll_${data.subjectId}_${todayISO}` : '');
   
-  if (action === 'mark_present' || action === 'mark_absent' || action === 'mark_cancelled') {
-    const status = action.replace('mark_', '');
+  // 1. User clicked Present or Absent Action Button
+  if (action === 'present' || action === 'absent' || action === 'mark_present' || action === 'mark_absent' || action === 'mark_cancelled') {
+    const status = action.replace('mark_', ''); // 'present' | 'absent' | 'cancelled'
+    console.log(`[firebase-messaging-sw] Action button clicked: ${status}, pollId: ${pollId}, subjectId: ${data.subjectId}`);
+
     event.waitUntil(
-      self.clients.matchAll({ type: 'window' }).then((clientList) => {
+      fetch('/.netlify/functions/attendance', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          pollId: pollId,
+          userId: data.userId,
+          subjectId: data.subjectId,
+          date: todayISO,
+          status: status
+        })
+      })
+      .then(async (res) => {
+        console.log(`[firebase-messaging-sw] Attendance API status: ${res.status}`);
+        // Notify any open window silently without focusing or opening
+        const clientList = await self.clients.matchAll({ type: 'window' });
         for (const client of clientList) {
-          client.postMessage({ type: 'ATTENDANCE_ACTION', status, subjectId: data.subjectId });
-          return;
+          client.postMessage({
+            type: 'ATTENDANCE_UPDATED',
+            status: status,
+            subjectId: data.subjectId,
+            pollId: pollId
+          });
         }
-        if (self.clients.openWindow) return self.clients.openWindow(`/?action=${status}&subjectId=${data.subjectId}`);
+      })
+      .catch((err) => {
+        console.error('[firebase-messaging-sw] Failed to send attendance API request:', err);
       })
     );
-  } else if (action === 'reschedule' && data?.reminderId) {
+    // App remains CLOSED. Do not openWindow or focus.
+    return;
+  }
+  
+  // 2. User clicked Reschedule Action Button
+  if (action === 'reschedule' && data.reminderId) {
     event.waitUntil(
       self.clients.matchAll({ type: 'window' }).then((clientList) => {
         for (const client of clientList) {
@@ -62,21 +92,44 @@ self.addEventListener('notificationclick', (event) => {
         if (self.clients.openWindow) return self.clients.openWindow(`/?action=reschedule_reminder&reminderId=${data.reminderId}`);
       })
     );
-  } else if (action === 'dismiss') {
-    // Do nothing, already closed
-  } else {
-    // Clicked main body, open app and show modal
-    event.waitUntil(
-      self.clients.matchAll({ type: 'window' }).then((clientList) => {
-        for (const client of clientList) {
-          client.postMessage({ type: 'SHOW_PROMPT', subjectId: data?.subjectId, title: event.notification.title, body: event.notification.body });
-          if ('focus' in client) return client.focus();
-        }
-        if (self.clients.openWindow) {
-           const subjectIdParam = data?.subjectId ? `&subjectId=${data.subjectId}` : '';
-           return self.clients.openWindow(`/?showPrompt=true${subjectIdParam}&title=${encodeURIComponent(event.notification.title)}&body=${encodeURIComponent(event.notification.body)}`);
-        }
-      })
-    );
+    return;
   }
+  
+  // 3. User clicked Dismiss Action Button
+  if (action === 'dismiss') {
+    return;
+  }
+
+  // 4. User clicked Notification Body / Question
+  // MUST open the app, navigate to poll, and display the in-app poll
+  const subjectId = data.subjectId || '';
+  const title = event.notification.title || 'Did you attend the class?';
+  const body = event.notification.body || 'Did you attend your class today?';
+
+  event.waitUntil(
+    self.clients.matchAll({ type: 'window' }).then((clientList) => {
+      for (const client of clientList) {
+        client.postMessage({ 
+          type: 'SHOW_POLL', 
+          pollId: pollId, 
+          subjectId: subjectId, 
+          date: todayISO, 
+          title: title, 
+          body: body 
+        });
+        if ('focus' in client) return client.focus();
+      }
+      if (self.clients.openWindow) {
+        const params = new URLSearchParams({
+          openPoll: 'true',
+          pollId: pollId,
+          subjectId: subjectId,
+          date: todayISO,
+          title: title,
+          body: body
+        });
+        return self.clients.openWindow(`/?${params.toString()}`);
+      }
+    })
+  );
 });

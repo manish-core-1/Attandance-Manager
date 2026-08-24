@@ -118,18 +118,21 @@ export default async function handler(req: Request) {
           const subjectDoc = await db.collection("subjects").doc(entry.subjectId).get();
           const subjectName = subjectDoc.exists ? subjectDoc.data()?.name : 'Class';
 
+          const pollId = `poll_${entry.subjectId}_${todayISO}`;
           const message = {
             notification: {
               title: `Class Ended: ${subjectName}`,
               body: `Did you attend your ${subjectName} class today?`,
             },
             data: {
+              pollId: pollId,
+              userId: userId,
               subjectId: entry.subjectId,
+              date: todayISO,
               type: 'AFTER_CLASS',
               actions: JSON.stringify([
-                { action: 'mark_present', title: '✅ Present' },
-                { action: 'mark_absent', title: '❌ Absent' },
-                { action: 'mark_cancelled', title: '🚫 Cancelled' }
+                { action: 'present', title: '✅ Present' },
+                { action: 'absent', title: '❌ Absent' }
               ])
             },
             tokens: tokens,

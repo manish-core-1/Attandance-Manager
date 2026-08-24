@@ -29,6 +29,17 @@ export function NotificationScheduler() {
   // Capture search immediately before React Router has a chance to redirect
   const [initialSearch] = useState(() => window.location.search)
   
+  // Generic in-app notification state for testing or foreground alerts
+  const [inAppNotice, setInAppNotice] = useState<{ 
+    title: string, 
+    body: string, 
+    actionTypeId?: string, 
+    subjectId?: string,
+    reminderId?: string,
+    pollId?: string,
+    date?: string
+  } | null>(null)
+
   useEffect(() => {
     // Check URL for actions opened by Service Worker
     if (!processedParams.current) {
@@ -37,23 +48,29 @@ export function NotificationScheduler() {
       const action = urlParams.get('action');
       const subjectId = urlParams.get('subjectId');
       const showPrompt = urlParams.get('showPrompt');
+      const openPoll = urlParams.get('openPoll');
+      const pollId = urlParams.get('pollId');
+      const date = urlParams.get('date') || new Date().toISOString().split('T')[0];
       
-      if (showPrompt === 'true' && subjectId) {
+      if ((openPoll === 'true' || showPrompt === 'true') && subjectId) {
          setInAppNotice({
-           title: urlParams.get('title') || 'Class Ended',
-           body: urlParams.get('body') || 'Did you attend this class today?',
+           title: urlParams.get('title') || 'Did you attend the class?',
+           body: urlParams.get('body') || 'Did you attend your class today?',
            actionTypeId: 'AFTER_CLASS',
-           subjectId: subjectId
+           subjectId: subjectId,
+           pollId: pollId || `poll_${subjectId}_${date}`,
+           date: date
          });
          window.history.replaceState({}, document.title, window.location.pathname);
       } else if (action && subjectId && user) {
         // Record attendance
-        const date = new Date().toISOString().split('T')[0];
+        const status = action.replace('mark_', '');
         db.attendance.add({
           subjectId: subjectId,
           date: date,
-          status: action as any,
-          timestamp: Date.now()
+          status: status as any,
+          timestamp: Date.now(),
+          pollId: pollId || `poll_${subjectId}_${date}`
         }).then(() => {
           // Clear URL
           window.history.replaceState({}, document.title, window.location.pathname);
@@ -75,24 +92,28 @@ export function NotificationScheduler() {
     const handleServiceWorkerMessage = (event: MessageEvent) => {
       if (!user) return;
       const data = event.data;
-      if (data && data.type === 'ATTENDANCE_ACTION') {
-        const date = new Date().toISOString().split('T')[0];
+      if (data && (data.type === 'SHOW_POLL' || data.type === 'SHOW_PROMPT')) {
+        setInAppNotice({
+          title: data.title || 'Did you attend the class?',
+          body: data.body || 'Did you attend your class today?',
+          actionTypeId: 'AFTER_CLASS',
+          subjectId: data.subjectId,
+          pollId: data.pollId,
+          date: data.date || new Date().toISOString().split('T')[0]
+        });
+      } else if (data && data.type === 'ATTENDANCE_ACTION') {
+        const date = data.date || new Date().toISOString().split('T')[0];
+        const pollId = data.pollId || `poll_${data.subjectId}_${date}`;
         db.attendance.add({
           subjectId: data.subjectId,
           date: date,
           status: data.status as any,
-          timestamp: Date.now()
+          timestamp: Date.now(),
+          pollId: pollId
         });
       } else if (data && data.type === 'RESCHEDULE_REMINDER') {
         window.history.replaceState({}, document.title, window.location.pathname);
         window.location.href = `/reminders?edit=${data.reminderId}`;
-      } else if (data && data.type === 'SHOW_PROMPT') {
-        setInAppNotice({
-          title: data.title || 'Class Ended',
-          body: data.body || 'Did you attend this class today?',
-          actionTypeId: 'AFTER_CLASS',
-          subjectId: data.subjectId
-        });
       }
     };
     
@@ -106,23 +127,18 @@ export function NotificationScheduler() {
       }
     }
   }, [user]);
-  
-  // Generic in-app notification state for testing or foreground alerts
-  const [inAppNotice, setInAppNotice] = useState<{ 
-    title: string, 
-    body: string, 
-    actionTypeId?: string, 
-    subjectId?: string,
-    reminderId?: string
-  } | null>(null)
 
   const handlePollResponse = async (status: 'present' | 'absent' | 'cancelled') => {
     if (inAppNotice && inAppNotice.subjectId !== undefined) {
+      const todayISO = inAppNotice.date || new Date().toISOString().split('T')[0];
+      const pollId = inAppNotice.pollId || `poll_${inAppNotice.subjectId}_${todayISO}`;
+      
       await db.attendance.add({
         subjectId: inAppNotice.subjectId,
-        date: new Date().toISOString().split('T')[0],
+        date: todayISO,
         status: status,
-        timestamp: Date.now()
+        timestamp: Date.now(),
+        pollId: pollId
       });
       setInAppNotice(null);
     }
@@ -349,11 +365,18 @@ export function NotificationScheduler() {
           const endKey = `after_${entry.id}_${todayISO}`
           // If current time is past class end time AND we haven't asked today
           if (currentMinutes >= timeToMinutes(entry.endTime) && !localStorage.getItem(endKey)) {
+            const pollId = `poll_${subject.id}_${todayISO}`;
             triggerNotification(
               `Class Ended: ${subject.name}`,
               `Did you attend your ${subject.name} class today?`,
               'AFTER_CLASS',
-              { subjectId: subject.id, type: 'AFTER_CLASS' }
+              { 
+                pollId: pollId,
+                userId: user?.uid,
+                subjectId: subject.id, 
+                date: todayISO,
+                type: 'AFTER_CLASS' 
+              }
             )
             localStorage.setItem(endKey, 'true')
           }
@@ -384,6 +407,10 @@ export function NotificationScheduler() {
     return () => clearInterval(interval)
   }, [notificationsEnabled, timetable, subjects, autoMorningEnabled, morningTime, autoEveningEnabled, eveningTime, autoAfterClassEnabled, attendance])
 
+  const existingRecord = inAppNotice?.subjectId && attendance
+    ? attendance.find(a => a.subjectId === inAppNotice.subjectId && a.date === (inAppNotice.date || new Date().toISOString().split('T')[0]))
+    : null;
+
   return (
     <>
       <Dialog open={!!inAppNotice} onClose={() => setInAppNotice(null)}>
@@ -402,20 +429,46 @@ export function NotificationScheduler() {
             
             <h2 className="text-2xl font-bold tracking-tight">{inAppNotice.title}</h2>
             <p className="text-muted-foreground">{inAppNotice.body}</p>
+
+            {existingRecord && inAppNotice.actionTypeId === 'AFTER_CLASS' && (
+              <div className="w-full p-2.5 bg-muted/60 border border-border/50 rounded-xl text-sm text-foreground flex items-center justify-center gap-2">
+                <span>Your answer:</span>
+                <span className={`font-bold uppercase px-2 py-0.5 rounded text-xs ${
+                  existingRecord.status === 'present' ? 'bg-green-500/20 text-green-500' :
+                  existingRecord.status === 'absent' ? 'bg-red-500/20 text-red-500' :
+                  'bg-muted text-muted-foreground'
+                }`}>
+                  {existingRecord.status}
+                </span>
+              </div>
+            )}
             
             {inAppNotice.actionTypeId === 'AFTER_CLASS' ? (
-              <div className="flex flex-col w-full gap-3 mt-6">
-                <Button onClick={() => handlePollResponse('present')} variant="outline" className="w-full h-12 bg-transparent hover:bg-green-500/10 text-green-500 font-bold text-lg border-border">
-                  <Check className="w-5 h-5 mr-2 text-green-500" /> Yes, Present
+              <div className="flex flex-col w-full gap-3 mt-4">
+                <Button 
+                  onClick={() => handlePollResponse('present')} 
+                  variant="outline" 
+                  className={`w-full h-12 font-bold text-lg border-border transition-all ${
+                    existingRecord?.status === 'present' 
+                      ? 'bg-green-500 text-white hover:bg-green-600 border-green-500 shadow-md' 
+                      : 'bg-transparent hover:bg-green-500/10 text-green-500'
+                  }`}
+                >
+                  <Check className="w-5 h-5 mr-2" /> Present
                 </Button>
-                <Button onClick={() => handlePollResponse('absent')} variant="outline" className="w-full h-12 bg-transparent hover:bg-red-500/10 text-red-500 font-bold text-lg border-border">
-                  <X className="w-5 h-5 mr-2 text-red-500" /> No, Absent
+                <Button 
+                  onClick={() => handlePollResponse('absent')} 
+                  variant="outline" 
+                  className={`w-full h-12 font-bold text-lg border-border transition-all ${
+                    existingRecord?.status === 'absent' 
+                      ? 'bg-red-500 text-white hover:bg-red-600 border-red-500 shadow-md' 
+                      : 'bg-transparent hover:bg-red-500/10 text-red-500'
+                  }`}
+                >
+                  <X className="w-5 h-5 mr-2" /> Absent
                 </Button>
-                <Button onClick={() => handlePollResponse('cancelled')} variant="outline" className="w-full h-12 bg-transparent hover:bg-accent text-foreground font-bold text-lg border-border">
-                  <div className="border border-foreground text-foreground rounded-full p-0.5 mr-2">
-                    <X className="w-3 h-3" />
-                  </div>
-                   Class Cancelled
+                <Button onClick={() => handlePollResponse('cancelled')} variant="outline" className="w-full h-10 bg-transparent hover:bg-accent text-muted-foreground hover:text-foreground text-sm border-border">
+                  Class Cancelled
                 </Button>
               </div>
             ) : inAppNotice.actionTypeId === 'CUSTOM_REMINDER' ? (
