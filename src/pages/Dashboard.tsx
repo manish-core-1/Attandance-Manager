@@ -1,10 +1,10 @@
 import { useState } from 'react'
 import { useLiveQuery } from '../lib/db'
-import { db, type Subject, type AttendanceRecord } from '../lib/db'
+import { db, type Subject, type AttendanceRecord, type TimetableEntry } from '../lib/db'
 import { Card, CardContent } from '../components/ui/card'
 import { CircularProgress } from '../components/ui/progress'
 import { Button } from '../components/ui/button'
-import { MoreVertical, Check, X, Edit2, RotateCcw, Trash2, Share2, Target } from 'lucide-react'
+import { MoreVertical, Check, X, Edit2, RotateCcw, Trash2, Share2, Target, Clock, BellRing } from 'lucide-react'
 import { Dialog } from '../components/ui/dialog'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '../components/ui/dropdown-menu'
 import { DropdownMenuSeparator } from '@radix-ui/react-dropdown-menu'
@@ -12,6 +12,7 @@ import { DropdownMenuSeparator } from '@radix-ui/react-dropdown-menu'
 export default function Dashboard() {
   const subjects = useLiveQuery<Subject>('subjects')
   const attendance = useLiveQuery<AttendanceRecord>('attendance')
+  const timetable = useLiveQuery<TimetableEntry>('timetable')
 
   const [isAddOpen, setIsAddOpen] = useState(false)
   const [name, setName] = useState('')
@@ -29,6 +30,40 @@ export default function Dashboard() {
   const averageTarget = subjects && subjects.length > 0
     ? Math.round(subjects.reduce((sum, s) => sum + s.targetPercentage, 0) / subjects.length)
     : 75;
+
+  const now = new Date()
+  const todayISO = now.toISOString().split('T')[0]
+  const currentDay = now.getDay()
+  const currentMinutes = now.getHours() * 60 + now.getMinutes()
+
+  const timeToMinutes = (timeStr: string) => {
+    if (!timeStr) return -1
+    const [h, m] = timeStr.split(':').map(Number)
+    return h * 60 + m
+  }
+
+  // Pending unmarked classes by shift
+  const pendingShift1Classes = timetable?.filter(t => {
+    if (t.dayOfWeek !== currentDay) return false
+    const startMins = timeToMinutes(t.startTime)
+    if (startMins >= 13 * 60) return false
+    const endMinutes = timeToMinutes(t.endTime)
+    if (currentMinutes < endMinutes) return false
+    const alreadyMarked = attendance?.some(a => a.subjectId === t.subjectId && a.date === todayISO)
+    return !alreadyMarked
+  }) || []
+
+  const pendingShift2Classes = timetable?.filter(t => {
+    if (t.dayOfWeek !== currentDay) return false
+    const startMins = timeToMinutes(t.startTime)
+    if (startMins < 13 * 60 || startMins > 18 * 60) return false
+    const endMinutes = timeToMinutes(t.endTime)
+    if (currentMinutes < endMinutes) return false
+    const alreadyMarked = attendance?.some(a => a.subjectId === t.subjectId && a.date === todayISO)
+    return !alreadyMarked
+  }) || []
+
+  const pendingClasses = [...pendingShift1Classes, ...pendingShift2Classes]
 
   const handleAdd = async (e: React.FormEvent) => {
     e.preventDefault()
@@ -114,6 +149,51 @@ export default function Dashboard() {
           </DropdownMenuContent>
         </DropdownMenu>
       </div>
+
+      {/* Pending Attendance Prompt Banner for ended classes */}
+      {pendingClasses.length > 0 && (
+        <Card className="border-2 border-primary/40 bg-primary/5 shadow-md animate-in slide-in-from-top-2 duration-300">
+          <CardContent className="p-4 space-y-3">
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-2">
+                <div className="w-2.5 h-2.5 rounded-full bg-primary animate-ping" />
+                <span className="text-xs font-bold uppercase tracking-wider text-primary">Class Finished</span>
+              </div>
+              <span className="text-xs font-semibold text-muted-foreground">{pendingClasses[0].startTime} - {pendingClasses[0].endTime}</span>
+            </div>
+            <div>
+              <h3 className="font-bold text-lg leading-tight text-foreground">
+                {subjects?.find(s => s.id === pendingClasses[0].subjectId)?.name || 'Class'}
+              </h3>
+              <p className="text-xs text-muted-foreground mt-0.5">Did you attend this class today?</p>
+            </div>
+            <div className="flex gap-2 pt-1">
+              <Button 
+                onClick={() => db.attendance.add({
+                  subjectId: pendingClasses[0].subjectId,
+                  date: todayISO,
+                  status: 'present',
+                  timestamp: Date.now()
+                })}
+                className="flex-1 bg-[#17c92b] hover:bg-[#17c92b]/90 text-white font-bold h-10 shadow-sm text-sm"
+              >
+                <Check className="w-4 h-4 mr-1.5" /> Present
+              </Button>
+              <Button 
+                onClick={() => db.attendance.add({
+                  subjectId: pendingClasses[0].subjectId,
+                  date: todayISO,
+                  status: 'absent',
+                  timestamp: Date.now()
+                })}
+                className="flex-1 bg-[#e84141] hover:bg-[#e84141]/90 text-white font-bold h-10 shadow-sm text-sm"
+              >
+                <X className="w-4 h-4 mr-1.5" /> Absent
+              </Button>
+            </div>
+          </CardContent>
+        </Card>
+      )}
 
       {/* Summary Card */}
       <Card className="shadow-md">

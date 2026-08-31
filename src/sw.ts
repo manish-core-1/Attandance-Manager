@@ -5,6 +5,44 @@ declare let self: ServiceWorkerGlobalScope
 
 precacheAndRoute(self.__WB_MANIFEST)
 
+// Listen for incoming background push events from Firebase Cloud Messaging
+self.addEventListener('push', (event: PushEvent) => {
+  console.log('[sw.ts] Received background push event', event);
+  
+  let payload: any = {};
+  try {
+    payload = event.data ? event.data.json() : {};
+  } catch (e) {
+    try {
+      payload = { notification: { body: event.data ? event.data.text() : '' } };
+    } catch(err) {}
+  }
+
+  const notificationTitle = payload.notification?.title || payload.data?.title || 'Attandance';
+  const notificationBody = payload.notification?.body || payload.data?.body || '';
+  
+  let actions: any[] = [];
+  if (payload.data?.actions) {
+    try {
+      actions = typeof payload.data.actions === 'string' ? JSON.parse(payload.data.actions) : payload.data.actions;
+    } catch (e) {}
+  }
+
+  const options: NotificationOptions = {
+    body: notificationBody,
+    icon: '/pwa-192x192.png',
+    badge: '/pwa-192x192.png',
+    data: payload.data || {},
+    actions: actions,
+    tag: payload.data?.pollId || payload.data?.type || 'attendance-notification',
+    renotify: true
+  };
+
+  event.waitUntil(
+    self.registration.showNotification(notificationTitle, options)
+  );
+});
+
 self.addEventListener('notificationclick', (event) => {
   event.notification.close()
   
@@ -12,45 +50,9 @@ self.addEventListener('notificationclick', (event) => {
   const data = event.notification.data || {}
   const todayISO = data.date || new Date().toISOString().split('T')[0]
   const pollId = data.pollId || (data.subjectId ? `poll_${data.subjectId}_${todayISO}` : '')
+  const subjectId = data.subjectId || ''
   
-  // 1. User clicked Present or Absent action button -> Do NOT open window, update backend directly
-  if (action === 'present' || action === 'absent' || action === 'mark_present' || action === 'mark_absent' || action === 'mark_cancelled') {
-    const status = action.replace('mark_', '')
-    console.log(`[sw.ts] Action button clicked: ${status}, pollId: ${pollId}, subjectId: ${data.subjectId}`)
-
-    event.waitUntil(
-      fetch('/.netlify/functions/attendance', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          pollId: pollId,
-          userId: data.userId,
-          subjectId: data.subjectId,
-          date: todayISO,
-          status: status
-        })
-      })
-      .then(async (res) => {
-        console.log(`[sw.ts] Attendance API response status: ${res.status}`)
-        const clientList = await self.clients.matchAll({ type: 'window' })
-        for (const client of clientList) {
-          client.postMessage({
-            type: 'ATTENDANCE_UPDATED',
-            status: status,
-            subjectId: data.subjectId,
-            pollId: pollId
-          })
-        }
-      })
-      .catch(err => {
-        console.error('[sw.ts] Failed to submit attendance via SW fetch:', err)
-      })
-    )
-    // App remains CLOSED
-    return
-  }
-  
-  // 2. User clicked Reschedule
+  // 1. Reschedule action (for custom reminders)
   if (action === 'reschedule' && data?.reminderId) {
     event.waitUntil(
       self.clients.matchAll({ type: 'window' }).then((clientList) => {
@@ -64,30 +66,28 @@ self.addEventListener('notificationclick', (event) => {
     return
   }
   
-  // 3. User clicked Dismiss
   if (action === 'dismiss') {
     return
   }
   
-  // 4. Custom chat options
-  if (action && action.startsWith('custom_')) {
-    const responseOpt = action.replace('custom_', '')
+  // 2. Shift Wrap-Up Tap
+  if (data.type === 'SHIFT_WRAPUP' || data.shift) {
+    const shift = data.shift || '1'
     event.waitUntil(
       self.clients.matchAll({ type: 'window' }).then((clientList) => {
         for (const client of clientList) {
-          client.postMessage({ type: 'CHAT_ACTION', response: responseOpt })
-          return
+          client.postMessage({ type: 'SHOW_SHIFT_POLL', shift, date: todayISO })
+          if ('focus' in client) return client.focus()
         }
-        if (self.clients.openWindow) return self.clients.openWindow(`/?chatAction=${responseOpt}`)
+        if (self.clients.openWindow) return self.clients.openWindow(`/?openShift=${shift}&date=${todayISO}`)
       })
     )
     return
   }
   
-  // 5. User clicked Notification Body / Question -> OPEN APP and show in-app poll
-  const subjectId = data.subjectId || ''
+  // 3. Default tap on notification -> OPEN APP and show in-app poll modal
   const title = event.notification.title || 'Did you attend the class?'
-  const body = event.notification.body || 'Did you attend your class today?'
+  const body = event.notification.body || 'Tap to mark your attendance.'
 
   event.waitUntil(
     self.clients.matchAll({ type: 'window' }).then((clientList) => {

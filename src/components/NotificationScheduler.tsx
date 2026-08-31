@@ -18,8 +18,10 @@ export function NotificationScheduler() {
   const { 
     notificationsEnabled,
     autoMorningEnabled, morningTime,
+    autoPreClassEnabled,
+    autoShift1Enabled, shift1Time,
+    autoShift2Enabled, shift2Time,
     autoEveningEnabled, eveningTime,
-    autoAfterClassEnabled
   } = useSettingsStore()
   const user = useSettingsStore(state => state.user)
   
@@ -29,6 +31,10 @@ export function NotificationScheduler() {
   // Capture search immediately before React Router has a chance to redirect
   const [initialSearch] = useState(() => window.location.search)
   
+  // Shift wrap-up modal state
+  const [shiftModal, setShiftModal] = useState<{ shift: '1' | '2', date: string } | null>(null)
+  const [shiftSelections, setShiftSelections] = useState<Record<string, 'present' | 'absent'>>({})
+
   // Generic in-app notification state for testing or foreground alerts
   const [inAppNotice, setInAppNotice] = useState<{ 
     title: string, 
@@ -49,10 +55,14 @@ export function NotificationScheduler() {
       const subjectId = urlParams.get('subjectId');
       const showPrompt = urlParams.get('showPrompt');
       const openPoll = urlParams.get('openPoll');
+      const openShift = urlParams.get('openShift');
       const pollId = urlParams.get('pollId');
       const date = urlParams.get('date') || new Date().toISOString().split('T')[0];
       
-      if ((openPoll === 'true' || showPrompt === 'true') && subjectId) {
+      if (openShift === '1' || openShift === '2') {
+        setShiftModal({ shift: openShift as '1' | '2', date });
+        window.history.replaceState({}, document.title, window.location.pathname);
+      } else if ((openPoll === 'true' || showPrompt === 'true') && subjectId) {
          setInAppNotice({
            title: urlParams.get('title') || 'Did you attend the class?',
            body: urlParams.get('body') || 'Did you attend your class today?',
@@ -92,7 +102,9 @@ export function NotificationScheduler() {
     const handleServiceWorkerMessage = (event: MessageEvent) => {
       if (!user) return;
       const data = event.data;
-      if (data && (data.type === 'SHOW_POLL' || data.type === 'SHOW_PROMPT')) {
+      if (data && (data.type === 'SHOW_SHIFT_POLL' || data.type === 'SHIFT_WRAPUP')) {
+        setShiftModal({ shift: data.shift || '1', date: data.date || new Date().toISOString().split('T')[0] });
+      } else if (data && (data.type === 'SHOW_POLL' || data.type === 'SHOW_PROMPT')) {
         setInAppNotice({
           title: data.title || 'Did you attend the class?',
           body: data.body || 'Did you attend your class today?',
@@ -100,16 +112,6 @@ export function NotificationScheduler() {
           subjectId: data.subjectId,
           pollId: data.pollId,
           date: data.date || new Date().toISOString().split('T')[0]
-        });
-      } else if (data && data.type === 'ATTENDANCE_ACTION') {
-        const date = data.date || new Date().toISOString().split('T')[0];
-        const pollId = data.pollId || `poll_${data.subjectId}_${date}`;
-        db.attendance.add({
-          subjectId: data.subjectId,
-          date: date,
-          status: data.status as any,
-          timestamp: Date.now(),
-          pollId: pollId
         });
       } else if (data && data.type === 'RESCHEDULE_REMINDER') {
         window.history.replaceState({}, document.title, window.location.pathname);
@@ -142,6 +144,26 @@ export function NotificationScheduler() {
       });
       setInAppNotice(null);
     }
+  }
+
+  // Handle batch shift attendance submit
+  const handleSaveShiftAttendance = async () => {
+    if (!shiftModal) return;
+    const date = shiftModal.date || new Date().toISOString().split('T')[0];
+    
+    for (const [subjectId, status] of Object.entries(shiftSelections)) {
+      if (status) {
+        await db.attendance.add({
+          subjectId: subjectId,
+          date: date,
+          status: status,
+          timestamp: Date.now(),
+          pollId: `poll_${subjectId}_${date}`
+        });
+      }
+    }
+    setShiftModal(null);
+    setShiftSelections({});
   }
 
   // This exposes a global function to allow testing notifications from the UI
@@ -278,23 +300,31 @@ export function NotificationScheduler() {
     const setupWebPush = async () => {
       if (Capacitor.isNativePlatform() || !messaging) return;
       try {
-        const permission = await Notification.requestPermission();
-        if (permission === 'granted') {
-          const currentToken = await getToken(messaging, { 
-            vapidKey: 'BP8FU95-CTnnFZuKhAe7ZgdLdGYJdIMt1-wAk-Fqh_tprp9o6sWeqN7jcf5rPp08PWqgAo1ucdZVEriZaR-kfL8'
-          });
-          if (currentToken) {
-            await db.users.savePushToken(currentToken, 'web');
+        if ('Notification' in window) {
+          let permission = Notification.permission;
+          if (permission !== 'granted' && notificationsEnabled) {
+            permission = await Notification.requestPermission();
+          }
+          if (permission === 'granted') {
+            const serviceWorkerRegistration = await navigator.serviceWorker.ready;
+            const currentToken = await getToken(messaging, { 
+              vapidKey: 'BP8FU95-CTnnFZuKhAe7ZgdLdGYJdIMt1-wAk-Fqh_tprp9o6sWeqN7jcf5rPp08PWqgAo1ucdZVEriZaR-kfL8',
+              serviceWorkerRegistration: serviceWorkerRegistration
+            });
+            if (currentToken) {
+              console.log('[FCM] Registered push token:', currentToken.substring(0, 15) + '...');
+              await db.users.savePushToken(currentToken, 'web');
+            }
           }
         }
       } catch (err) {
-        console.error('An error occurred while retrieving token. ', err);
+        console.error('An error occurred while retrieving token: ', err);
       }
     };
 
     setupNativeNotifications();
     setupWebPush();
-  }, [user]);
+  }, [user, notificationsEnabled]);
 
   useEffect(() => {
     if (!notificationsEnabled || !timetable || !subjects) return
@@ -314,7 +344,7 @@ export function NotificationScheduler() {
       
       const todayClasses = timetable.filter(t => t.dayOfWeek === currentDay)
       
-      // 1. Morning Notification
+      // 1. Morning Notification (08:00 AM)
       if (autoMorningEnabled && currentMinutes >= timeToMinutes(morningTime)) {
         const lastMorningNotification = localStorage.getItem('lastMorningNotification')
         if (lastMorningNotification !== todayISO) {
@@ -325,15 +355,78 @@ export function NotificationScheduler() {
             }).join(', ')
             
             triggerNotification(
-              'Good Morning!',
-              `You have ${todayClasses.length} class${todayClasses.length > 1 ? 'es' : ''} today: ${classDetails}.`
+              'Good Morning! 🌅',
+              `You have ${todayClasses.length} class${todayClasses.length > 1 ? 'es' : ''} today: ${classDetails}.`,
+              'MORNING_SUMMARY'
             )
           }
           localStorage.setItem('lastMorningNotification', todayISO)
         }
       }
 
-      // 2. Evening Wrap-Up Notification
+      // 2. 5-Minute Before Class Reminder
+      if (autoPreClassEnabled) {
+        todayClasses.forEach(entry => {
+          const subject = subjects.find(s => s.id === entry.subjectId)
+          if (!subject) return
+
+          const beforeKey = `before_${entry.id}_${todayISO}`
+          const startMinutes = timeToMinutes(entry.startTime)
+          const remindMinutes = startMinutes - 5
+
+          // If current time is 5 minutes before class and we haven't asked today
+          if (currentMinutes >= remindMinutes && currentMinutes < startMinutes && !localStorage.getItem(beforeKey)) {
+            const roomText = entry.room ? ` in Room ${entry.room}` : ''
+            triggerNotification(
+              `Upcoming Class: ${subject.name} ⏰`,
+              `Your ${subject.name} class starts in 5 minutes (${entry.startTime})${roomText}!`,
+              'BEFORE_CLASS',
+              { 
+                userId: user?.uid,
+                subjectId: subject.id, 
+                date: todayISO,
+                type: 'BEFORE_CLASS' 
+              }
+            )
+            localStorage.setItem(beforeKey, 'true')
+          }
+        })
+      }
+
+      // 3. Shift 1 Wrap-Up (01:00 PM / 13:00)
+      const shift1Classes = todayClasses.filter(c => timeToMinutes(c.startTime) < 13 * 60)
+      if (autoShift1Enabled && shift1Classes.length > 0 && currentMinutes >= timeToMinutes(shift1Time)) {
+        const lastShift1Key = `lastShift1_${todayISO}`
+        if (!localStorage.getItem(lastShift1Key)) {
+          triggerNotification(
+            'Shift 1 Completed! ☀️',
+            `Your morning classes (${shift1Classes.length}) have ended. Tap to mark your attendance.`,
+            'SHIFT_WRAPUP',
+            { shift: '1', date: todayISO }
+          )
+          localStorage.setItem(lastShift1Key, 'true')
+        }
+      }
+
+      // 4. Shift 2 Wrap-Up (06:00 PM / 18:00)
+      const shift2Classes = todayClasses.filter(c => {
+        const start = timeToMinutes(c.startTime)
+        return start >= 13 * 60 && start <= 18 * 60
+      })
+      if (autoShift2Enabled && shift2Classes.length > 0 && currentMinutes >= timeToMinutes(shift2Time)) {
+        const lastShift2Key = `lastShift2_${todayISO}`
+        if (!localStorage.getItem(lastShift2Key)) {
+          triggerNotification(
+            'Shift 2 Completed! 🌤️',
+            `Your afternoon classes (${shift2Classes.length}) have ended. Tap to mark your attendance.`,
+            'SHIFT_WRAPUP',
+            { shift: '2', date: todayISO }
+          )
+          localStorage.setItem(lastShift2Key, 'true')
+        }
+      }
+
+      // 5. Evening Wrap-Up Notification (09:00 PM / 21:00)
       if (autoEveningEnabled && currentMinutes >= timeToMinutes(eveningTime)) {
         const lastEveningNotification = localStorage.getItem('lastEveningNotification')
         if (lastEveningNotification !== todayISO) {
@@ -351,39 +444,12 @@ export function NotificationScheduler() {
             message = `You attended ${attendedCount} out of ${scheduledCount} scheduled class${scheduledCount !== 1 ? 'es' : ''} today (${uniqueNames}).`
           }
 
-          triggerNotification('Daily Wrap-Up', message)
+          triggerNotification('Daily Wrap-Up 🌙', message, 'DAILY_WRAPUP')
           localStorage.setItem('lastEveningNotification', todayISO)
         }
       }
 
-      // 3. After Class Notification (on completion)
-      if (autoAfterClassEnabled) {
-        todayClasses.forEach(entry => {
-          const subject = subjects.find(s => s.id === entry.subjectId)
-          if (!subject) return
-
-          const endKey = `after_${entry.id}_${todayISO}`
-          // If current time is past class end time AND we haven't asked today
-          if (currentMinutes >= timeToMinutes(entry.endTime) && !localStorage.getItem(endKey)) {
-            const pollId = `poll_${subject.id}_${todayISO}`;
-            triggerNotification(
-              `Class Ended: ${subject.name}`,
-              `Did you attend your ${subject.name} class today?`,
-              'AFTER_CLASS',
-              { 
-                pollId: pollId,
-                userId: user?.uid,
-                subjectId: subject.id, 
-                date: todayISO,
-                type: 'AFTER_CLASS' 
-              }
-            )
-            localStorage.setItem(endKey, 'true')
-          }
-        })
-      }
-
-      // 4. Custom Reminders
+      // 6. Custom Reminders
       const customNotes = await (db.customNotifications.where('status') as any).equals('pending').toArray()
       for (const note of customNotes) {
         if (note.scheduledDate === todayISO && currentMinutes >= timeToMinutes(note.scheduledTime)) {
@@ -395,7 +461,6 @@ export function NotificationScheduler() {
           triggerNotification(note.title, body, 'CUSTOM_REMINDER', { reminderId: note.id })
           await db.customNotifications.update(note.id!, { status: 'sent' })
         } else if (note.scheduledDate < todayISO) {
-          // If the date has passed entirely, just mark it sent so it doesn't stay pending forever
           await db.customNotifications.update(note.id!, { status: 'sent' })
         }
       }
@@ -405,14 +470,110 @@ export function NotificationScheduler() {
     checkNotifications() // Initial check
 
     return () => clearInterval(interval)
-  }, [notificationsEnabled, timetable, subjects, autoMorningEnabled, morningTime, autoEveningEnabled, eveningTime, autoAfterClassEnabled, attendance])
+  }, [notificationsEnabled, timetable, subjects, autoMorningEnabled, morningTime, autoPreClassEnabled, autoShift1Enabled, shift1Time, autoShift2Enabled, shift2Time, autoEveningEnabled, eveningTime, attendance])
 
   const existingRecord = inAppNotice?.subjectId && attendance
     ? attendance.find(a => a.subjectId === inAppNotice.subjectId && a.date === (inAppNotice.date || new Date().toISOString().split('T')[0]))
     : null;
 
+  // Filter classes for currently active shift modal
+  const targetShiftClasses = timetable && shiftModal ? timetable.filter(t => {
+    const currentDay = new Date().getDay();
+    if (t.dayOfWeek !== currentDay) return false;
+    const [h, m] = t.startTime.split(':').map(Number);
+    const startMins = h * 60 + m;
+    if (shiftModal.shift === '1') return startMins < 13 * 60;
+    return startMins >= 13 * 60 && startMins <= 18 * 60;
+  }) : [];
+
   return (
     <>
+      {/* Shift Wrap-up Batch Attendance Modal */}
+      <Dialog open={!!shiftModal} onClose={() => setShiftModal(null)}>
+        {shiftModal && (
+          <div className="space-y-4">
+            <div className="text-center space-y-1">
+              <h2 className="text-xl font-bold tracking-tight text-foreground">
+                Shift {shiftModal.shift} Attendance {shiftModal.shift === '1' ? '☀️' : '🌤️'}
+              </h2>
+              <p className="text-xs text-muted-foreground">
+                {shiftModal.shift === '1' ? 'Morning Shift (09:00 AM - 01:00 PM)' : 'Afternoon Shift (02:00 PM - 06:00 PM)'}
+              </p>
+            </div>
+
+            {targetShiftClasses.length === 0 ? (
+              <div className="text-center py-6 text-sm text-muted-foreground">
+                No classes found for this shift today.
+              </div>
+            ) : (
+              <div className="space-y-3 max-h-[50vh] overflow-y-auto pr-1">
+                {targetShiftClasses.map(entry => {
+                  const subject = subjects?.find(s => s.id === entry.subjectId);
+                  const existing = attendance?.find(a => a.subjectId === entry.subjectId && a.date === shiftModal.date);
+                  const selected = shiftSelections[entry.subjectId] || existing?.status;
+
+                  return (
+                    <div key={entry.id} className="p-3 rounded-xl border border-border bg-card flex flex-col gap-2.5 shadow-sm">
+                      <div className="flex justify-between items-center">
+                        <div>
+                          <h4 className="font-bold text-sm text-foreground">{subject?.name || 'Class'}</h4>
+                          <span className="text-xs text-muted-foreground">{entry.startTime} - {entry.endTime}</span>
+                        </div>
+                        {existing && (
+                          <span className={`text-[10px] font-bold uppercase px-2 py-0.5 rounded ${
+                            existing.status === 'present' ? 'bg-green-500/20 text-green-500' : 'bg-red-500/20 text-red-500'
+                          }`}>
+                            Saved: {existing.status}
+                          </span>
+                        )}
+                      </div>
+                      <div className="grid grid-cols-2 gap-2">
+                        <Button 
+                          type="button"
+                          size="sm"
+                          onClick={() => setShiftSelections(prev => ({ ...prev, [entry.subjectId]: 'present' }))}
+                          className={`h-9 font-bold text-xs transition-all ${
+                            selected === 'present' 
+                              ? 'bg-[#17c92b] text-white hover:bg-[#17c92b]/90 shadow-sm' 
+                              : 'bg-transparent text-green-500 hover:bg-green-500/10 border border-green-500/30'
+                          }`}
+                        >
+                          <Check className="w-3.5 h-3.5 mr-1" /> Present
+                        </Button>
+                        <Button 
+                          type="button"
+                          size="sm"
+                          onClick={() => setShiftSelections(prev => ({ ...prev, [entry.subjectId]: 'absent' }))}
+                          className={`h-9 font-bold text-xs transition-all ${
+                            selected === 'absent' 
+                              ? 'bg-[#e84141] text-white hover:bg-[#e84141]/90 shadow-sm' 
+                              : 'bg-transparent text-red-500 hover:bg-red-500/10 border border-red-500/30'
+                          }`}
+                        >
+                          <X className="w-3.5 h-3.5 mr-1" /> Absent
+                        </Button>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+
+            <div className="flex gap-2 pt-2">
+              <Button variant="outline" onClick={() => setShiftModal(null)} className="flex-1 h-11 border-border font-medium">
+                Close
+              </Button>
+              {targetShiftClasses.length > 0 && (
+                <Button onClick={handleSaveShiftAttendance} className="flex-1 h-11 font-bold bg-[#17c92b] hover:bg-[#17c92b]/90 text-white shadow-sm">
+                  Save All
+                </Button>
+              )}
+            </div>
+          </div>
+        )}
+      </Dialog>
+
+      {/* Single Prompt / Test Notice Dialog */}
       <Dialog open={!!inAppNotice} onClose={() => setInAppNotice(null)}>
         {inAppNotice && (
           <div className="flex flex-col items-center text-center space-y-4">

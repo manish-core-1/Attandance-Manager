@@ -27,8 +27,10 @@ export default function Reminders() {
   const {
     notificationsEnabled,
     autoMorningEnabled, setAutoMorningEnabled, morningTime, setMorningTime,
+    autoPreClassEnabled, setAutoPreClassEnabled,
+    autoShift1Enabled, setAutoShift1Enabled, shift1Time, setShift1Time,
+    autoShift2Enabled, setAutoShift2Enabled, shift2Time, setShift2Time,
     autoEveningEnabled, setAutoEveningEnabled, eveningTime, setEveningTime,
-    autoAfterClassEnabled, setAutoAfterClassEnabled
   } = useSettingsStore()
 
   useEffect(() => {
@@ -104,23 +106,29 @@ export default function Reminders() {
     const trigger = (window as any).triggerTestNotification
     if (!trigger) return
 
+    const currentDay = new Date().getDay()
+    const todayClasses = timetable?.filter(t => t.dayOfWeek === currentDay) || []
+    const todayISO = new Date().toISOString().split('T')[0]
+
     if (type === 'morning') {
-      const currentDay = new Date().getDay()
-      const todayClasses = timetable?.filter(t => t.dayOfWeek === currentDay) || []
-      
       if (todayClasses.length > 0) {
         const classDetails = todayClasses.map(c => {
           const s = subjects?.find(sub => sub.id === c.subjectId)
           return `${s?.name || 'Unknown'} at ${c.startTime}`
         }).join(', ')
-        trigger('Good Morning!', `You have ${todayClasses.length} class${todayClasses.length > 1 ? 'es' : ''} today: ${classDetails}.`)
+        trigger('Good Morning! 🌅', `You have ${todayClasses.length} class${todayClasses.length > 1 ? 'es' : ''} today: ${classDetails}.`, 'MORNING_SUMMARY')
       } else {
-        trigger('Good Morning!', `You have 0 classes today. Enjoy your day off!`)
+        trigger('Good Morning! 🌅', `You have 0 classes today. Enjoy your day off!`, 'MORNING_SUMMARY')
       }
+    } else if (type === 'before-class') {
+      const subjectId = subjects && subjects.length > 0 ? subjects[0].id : 'mock_subject_id'
+      const subjectName = subjects && subjects.length > 0 ? subjects[0].name : 'Example Subject'
+      trigger(`Upcoming Class: ${subjectName} ⏰`, `Your ${subjectName} class starts in 5 minutes (10:00 AM) in Room 101!`, 'BEFORE_CLASS', { subjectId, type: 'BEFORE_CLASS' })
+    } else if (type === 'shift1') {
+      trigger('Shift 1 Completed! ☀️', 'Your morning classes have ended. Tap to mark your attendance.', 'SHIFT_WRAPUP', { shift: '1', date: todayISO })
+    } else if (type === 'shift2') {
+      trigger('Shift 2 Completed! 🌤️', 'Your afternoon classes have ended. Tap to mark your attendance.', 'SHIFT_WRAPUP', { shift: '2', date: todayISO })
     } else if (type === 'evening') {
-      const currentDay = new Date().getDay()
-      const todayClasses = timetable?.filter(t => t.dayOfWeek === currentDay) || []
-      const todayISO = new Date().toISOString().split('T')[0]
       const scheduledCount = todayClasses.length
       const attendedRecords = attendance?.filter(a => a.date === todayISO && a.status === 'present') || []
       const attendedCount = attendedRecords.length
@@ -134,10 +142,7 @@ export default function Reminders() {
         const uniqueNames = Array.from(new Set(attendedNames)).join(', ')
         message = `You attended ${attendedCount} out of ${scheduledCount} scheduled class${scheduledCount !== 1 ? 'es' : ''} today (${uniqueNames}).`
       }
-      trigger('Daily Wrap-Up', message)
-      const subjectId = subjects && subjects.length > 0 ? subjects[0].id : 'mock_subject_id'
-      const subjectName = subjects && subjects.length > 0 ? subjects[0].name : 'Example Subject'
-      trigger(`Class Ended: ${subjectName}`, `Did you attend your ${subjectName} class today?`, 'AFTER_CLASS', { subjectId, type: 'AFTER_CLASS' })
+      trigger('Daily Wrap-Up 🌙', message, 'DAILY_WRAPUP')
     }
   }
 
@@ -146,28 +151,28 @@ export default function Reminders() {
       <div className="flex items-center justify-between pt-2 px-1">
         <div>
           <h1 className="text-2xl font-bold tracking-tight">Reminders</h1>
-          <p className="text-sm text-muted-foreground mt-1">Manage all your notifications.</p>
+          <p className="text-sm text-muted-foreground mt-1">Manage your daily schedule & shift reminders.</p>
         </div>
       </div>
 
       {/* Auto Notifications Section */}
       <div className="space-y-4">
-        <h2 className="text-lg font-bold">Auto Notifications</h2>
+        <h2 className="text-lg font-bold">Daily Routine Notifications</h2>
         
-        {/* Morning Notification */}
+        {/* 1. Morning Summary (08:00 AM) */}
         <Card className="border-l-4 border-l-yellow-500 shadow-sm">
           <CardContent className="p-4 space-y-3">
             <div className="flex items-start justify-between">
               <div className="flex items-center gap-2">
                 <Sun className="w-5 h-5 text-yellow-500" />
-                <h3 className="font-bold">Morning Summary</h3>
+                <h3 className="font-bold text-sm">1. Morning Summary</h3>
               </div>
               <label className="relative inline-flex items-center cursor-pointer">
                 <input type="checkbox" className="sr-only peer" checked={autoMorningEnabled} onChange={(e) => setAutoMorningEnabled(e.target.checked)} />
                 <div className="w-11 h-6 bg-muted border border-input peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-primary"></div>
               </label>
             </div>
-            <p className="text-sm text-muted-foreground">Receive a daily breakdown of today's schedule.</p>
+            <p className="text-xs text-muted-foreground">Receive an overview of all classes scheduled for today.</p>
             <div className="flex items-center gap-3">
               <input type="time" value={morningTime} onChange={(e) => setMorningTime(e.target.value)} className="bg-transparent border border-input rounded-md px-2 py-1 text-sm flex-1 outline-none focus:border-primary" />
               <Button variant="outline" size="sm" onClick={() => handleTest('morning')}>Test</Button>
@@ -175,40 +180,82 @@ export default function Reminders() {
           </CardContent>
         </Card>
 
-        {/* After Class Poll Notification */}
-        <Card className="border-l-4 border-l-green-500 shadow-sm">
+        {/* 2. 5-Min Before Class Reminder */}
+        <Card className="border-l-4 border-l-blue-500 shadow-sm">
           <CardContent className="p-4 space-y-3">
             <div className="flex items-start justify-between">
               <div className="flex items-center gap-2">
-                <CheckCircle className="w-5 h-5 text-green-500" />
-                <h3 className="font-bold">After-Class Poll</h3>
+                <Clock className="w-5 h-5 text-blue-500" />
+                <h3 className="font-bold text-sm">2. Pre-Class Alert (5 mins before)</h3>
               </div>
               <label className="relative inline-flex items-center cursor-pointer">
-                <input type="checkbox" className="sr-only peer" checked={autoAfterClassEnabled} onChange={(e) => setAutoAfterClassEnabled(e.target.checked)} />
+                <input type="checkbox" className="sr-only peer" checked={autoPreClassEnabled} onChange={(e) => setAutoPreClassEnabled(e.target.checked)} />
                 <div className="w-11 h-6 bg-muted border border-input peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-primary"></div>
               </label>
             </div>
-            <p className="text-sm text-muted-foreground">Automatically asks if you attended right when a class ends.</p>
+            <p className="text-xs text-muted-foreground">Receive a reminder 5 minutes before every scheduled class starts.</p>
             <div className="flex justify-end">
-              <Button variant="outline" size="sm" onClick={() => handleTest('after-class')}>Test</Button>
+              <Button variant="outline" size="sm" onClick={() => handleTest('before-class')}>Test</Button>
             </div>
           </CardContent>
         </Card>
 
-        {/* Evening Wrap-up Notification */}
+        {/* 3. Shift 1 Wrap-Up (01:00 PM) */}
+        <Card className="border-l-4 border-l-emerald-500 shadow-sm">
+          <CardContent className="p-4 space-y-3">
+            <div className="flex items-start justify-between">
+              <div className="flex items-center gap-2">
+                <CheckCircle className="w-5 h-5 text-emerald-500" />
+                <h3 className="font-bold text-sm">3. Shift 1 Wrap-Up (Morning)</h3>
+              </div>
+              <label className="relative inline-flex items-center cursor-pointer">
+                <input type="checkbox" className="sr-only peer" checked={autoShift1Enabled} onChange={(e) => setAutoShift1Enabled(e.target.checked)} />
+                <div className="w-11 h-6 bg-muted border border-input peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-primary"></div>
+              </label>
+            </div>
+            <p className="text-xs text-muted-foreground">Mark attendance for morning shift classes (09:00 AM – 01:00 PM).</p>
+            <div className="flex items-center gap-3">
+              <input type="time" value={shift1Time} onChange={(e) => setShift1Time(e.target.value)} className="bg-transparent border border-input rounded-md px-2 py-1 text-sm flex-1 outline-none focus:border-primary" />
+              <Button variant="outline" size="sm" onClick={() => handleTest('shift1')}>Test</Button>
+            </div>
+          </CardContent>
+        </Card>
+
+        {/* 4. Shift 2 Wrap-Up (06:00 PM) */}
+        <Card className="border-l-4 border-l-orange-500 shadow-sm">
+          <CardContent className="p-4 space-y-3">
+            <div className="flex items-start justify-between">
+              <div className="flex items-center gap-2">
+                <CheckCircle className="w-5 h-5 text-orange-500" />
+                <h3 className="font-bold text-sm">4. Shift 2 Wrap-Up (Afternoon)</h3>
+              </div>
+              <label className="relative inline-flex items-center cursor-pointer">
+                <input type="checkbox" className="sr-only peer" checked={autoShift2Enabled} onChange={(e) => setAutoShift2Enabled(e.target.checked)} />
+                <div className="w-11 h-6 bg-muted border border-input peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-primary"></div>
+              </label>
+            </div>
+            <p className="text-xs text-muted-foreground">Mark attendance for afternoon shift classes (02:00 PM – 06:00 PM).</p>
+            <div className="flex items-center gap-3">
+              <input type="time" value={shift2Time} onChange={(e) => setShift2Time(e.target.value)} className="bg-transparent border border-input rounded-md px-2 py-1 text-sm flex-1 outline-none focus:border-primary" />
+              <Button variant="outline" size="sm" onClick={() => handleTest('shift2')}>Test</Button>
+            </div>
+          </CardContent>
+        </Card>
+
+        {/* 5. Night Daily Wrap-Up (09:00 PM) */}
         <Card className="border-l-4 border-l-indigo-500 shadow-sm">
           <CardContent className="p-4 space-y-3">
             <div className="flex items-start justify-between">
               <div className="flex items-center gap-2">
                 <Moon className="w-5 h-5 text-indigo-500" />
-                <h3 className="font-bold">Evening Wrap-Up</h3>
+                <h3 className="font-bold text-sm">5. Night Daily Wrap-Up</h3>
               </div>
               <label className="relative inline-flex items-center cursor-pointer">
                 <input type="checkbox" className="sr-only peer" checked={autoEveningEnabled} onChange={(e) => setAutoEveningEnabled(e.target.checked)} />
                 <div className="w-11 h-6 bg-muted border border-input peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-primary"></div>
               </label>
             </div>
-            <p className="text-sm text-muted-foreground">Receive a summary of how many classes you attended today.</p>
+            <p className="text-xs text-muted-foreground">Receive a final recap of how many classes you attended today.</p>
             <div className="flex items-center gap-3">
               <input type="time" value={eveningTime} onChange={(e) => setEveningTime(e.target.value)} className="bg-transparent border border-input rounded-md px-2 py-1 text-sm flex-1 outline-none focus:border-primary" />
               <Button variant="outline" size="sm" onClick={() => handleTest('evening')}>Test</Button>

@@ -46,21 +46,21 @@ export default async function handler(req: Request) {
       const todayISO = istTime.toISOString().split('T')[0];
       const currentMinutes = istTime.getHours() * 60 + istTime.getMinutes();
       
+      // Helper time converter
+      const timeToMinutes = (timeStr: string) => {
+        if (!timeStr) return -1;
+        const [h, m] = timeStr.split(':').map(Number);
+        return h * 60 + m;
+      };
+
       // 1. Fetch user's custom notifications
       const pendingNotesSnapshot = await db.collection("customNotifications")
         .where("userId", "==", userId)
         .where("status", "==", "pending")
         .get();
 
-      // Process Custom Notifications
       for (const noteDoc of pendingNotesSnapshot.docs) {
         const note = noteDoc.data();
-        const timeToMinutes = (timeStr: string) => {
-          if (!timeStr) return -1;
-          const [h, m] = timeStr.split(':').map(Number);
-          return h * 60 + m;
-        };
-
         if (note.scheduledDate === todayISO && currentMinutes >= timeToMinutes(note.scheduledTime)) {
           let body = note.body;
           if (note.subjectId) {
@@ -70,7 +70,6 @@ export default async function handler(req: Request) {
             }
           }
 
-          // Send to all user tokens
           const message = {
             notification: {
               title: note.title,
@@ -84,69 +83,202 @@ export default async function handler(req: Request) {
                 { action: 'reschedule', title: 'Reschedule' }
               ])
             },
+            webpush: {
+              notification: {
+                title: note.title,
+                body: body,
+                icon: '/pwa-192x192.png',
+                badge: '/pwa-192x192.png',
+                data: {
+                  type: 'CUSTOM_REMINDER',
+                  reminderId: noteDoc.id
+                },
+                actions: [
+                  { action: 'dismiss', title: 'Dismiss' },
+                  { action: 'reschedule', title: 'Reschedule' }
+                ]
+              }
+            },
             tokens: tokens,
           };
           
           await messaging.sendEachForMulticast(message);
           sentCount++;
-          
-          // Mark as sent
           await noteDoc.ref.update({ status: 'sent' });
         } else if (note.scheduledDate < todayISO) {
-           await noteDoc.ref.update({ status: 'sent' });
+          await noteDoc.ref.update({ status: 'sent' });
         }
       }
-      
-      // 2. Fetch Timetable for automatic class completion notifications
+
+      // Fetch user's timetable for today
       const timetableSnapshot = await db.collection("timetable")
         .where("userId", "==", userId)
         .where("dayOfWeek", "==", currentDay)
         .get();
 
-      for (const entryDoc of timetableSnapshot.docs) {
-        const entry = entryDoc.data();
-        const timeToMinutes = (timeStr: string) => {
-          if (!timeStr) return -1;
-          const [h, m] = timeStr.split(':').map(Number);
-          return h * 60 + m;
-        };
+      const todayClasses = timetableSnapshot.docs.map(d => ({ id: d.id, ref: d.ref, ...d.data() })) as any[];
 
-        const endMinutes = timeToMinutes(entry.endTime);
-        // If class ended, AND we haven't already notified them today
-        if (currentMinutes >= endMinutes && entry.lastNotifiedAt !== todayISO) {
-          
-          const subjectDoc = await db.collection("subjects").doc(entry.subjectId).get();
-          const subjectName = subjectDoc.exists ? subjectDoc.data()?.name : 'Class';
+      // 2. Morning Summary at 08:00 AM
+      if (currentMinutes >= 8 * 60 && userData.lastMorningNotification !== todayISO) {
+        if (todayClasses.length > 0) {
+          const subjectNames: string[] = [];
+          for (const c of todayClasses) {
+            const subjectDoc = await db.collection("subjects").doc(c.subjectId).get();
+            const sName = subjectDoc.exists ? subjectDoc.data()?.name : 'Class';
+            subjectNames.push(`${sName} at ${c.startTime}`);
+          }
 
-          const pollId = `poll_${entry.subjectId}_${todayISO}`;
           const message = {
             notification: {
-              title: `Class Ended: ${subjectName}`,
-              body: `Did you attend your ${subjectName} class today?`,
+              title: 'Good Morning! 🌅',
+              body: `You have ${todayClasses.length} class${todayClasses.length > 1 ? 'es' : ''} today: ${subjectNames.join(', ')}.`,
             },
-            data: {
-              pollId: pollId,
-              userId: userId,
-              subjectId: entry.subjectId,
-              date: todayISO,
-              type: 'AFTER_CLASS',
-              actions: JSON.stringify([
-                { action: 'present', title: '✅ Present' },
-                { action: 'absent', title: '❌ Absent' }
-              ])
+            data: { type: 'MORNING_SUMMARY', date: todayISO },
+            webpush: {
+              notification: {
+                title: 'Good Morning! 🌅',
+                body: `You have ${todayClasses.length} class${todayClasses.length > 1 ? 'es' : ''} today: ${subjectNames.join(', ')}.`,
+                icon: '/pwa-192x192.png',
+                badge: '/pwa-192x192.png',
+                data: { type: 'MORNING_SUMMARY', date: todayISO }
+              }
             },
             tokens: tokens,
           };
-          
           await messaging.sendEachForMulticast(message);
           sentCount++;
-          
-          // Mark as notified today so it doesn't spam them every 5 mins
-          await entryDoc.ref.update({ lastNotifiedAt: todayISO });
+        }
+        await userDoc.ref.update({ lastMorningNotification: todayISO });
+      }
+
+      // 3. 5-Minute Pre-Class Alert
+      for (const entry of todayClasses) {
+        const startMinutes = timeToMinutes(entry.startTime);
+        const remindMinutes = startMinutes - 5;
+
+        if (currentMinutes >= remindMinutes && currentMinutes < startMinutes && entry.lastPreClassNotifiedAt !== todayISO) {
+          const subjectDoc = await db.collection("subjects").doc(entry.subjectId).get();
+          const subjectName = subjectDoc.exists ? subjectDoc.data()?.name : 'Class';
+          const roomText = entry.room ? ` in Room ${entry.room}` : '';
+
+          const message = {
+            notification: {
+              title: `Upcoming Class: ${subjectName} ⏰`,
+              body: `Your ${subjectName} class starts in 5 minutes (${entry.startTime})${roomText}!`,
+            },
+            data: {
+              userId: userId,
+              subjectId: entry.subjectId,
+              date: todayISO,
+              type: 'BEFORE_CLASS'
+            },
+            webpush: {
+              notification: {
+                title: `Upcoming Class: ${subjectName} ⏰`,
+                body: `Your ${subjectName} class starts in 5 minutes (${entry.startTime})${roomText}!`,
+                icon: '/pwa-192x192.png',
+                badge: '/pwa-192x192.png',
+                data: {
+                  userId: userId,
+                  subjectId: entry.subjectId,
+                  date: todayISO,
+                  type: 'BEFORE_CLASS'
+                }
+              }
+            },
+            tokens: tokens,
+          };
+          await messaging.sendEachForMulticast(message);
+          sentCount++;
+          await entry.ref.update({ lastPreClassNotifiedAt: todayISO });
         }
       }
-      
-      // TODO: Implement similar logic for morning/evening summaries using Firebase data
+
+      // 4. Shift 1 Wrap-up (01:00 PM / 13:00) for morning classes (09:00 AM - 01:00 PM)
+      const shift1Classes = todayClasses.filter(c => timeToMinutes(c.startTime) < 13 * 60);
+      if (shift1Classes.length > 0 && currentMinutes >= 13 * 60 && userData.lastShift1NotifiedAt !== todayISO) {
+        const message = {
+          notification: {
+            title: 'Shift 1 Completed! ☀️',
+            body: `Your morning classes (${shift1Classes.length}) have ended. Tap to mark your attendance.`,
+          },
+          data: { type: 'SHIFT_WRAPUP', shift: '1', date: todayISO },
+          webpush: {
+            notification: {
+              title: 'Shift 1 Completed! ☀️',
+              body: `Your morning classes (${shift1Classes.length}) have ended. Tap to mark your attendance.`,
+              icon: '/pwa-192x192.png',
+              badge: '/pwa-192x192.png',
+              data: { type: 'SHIFT_WRAPUP', shift: '1', date: todayISO }
+            }
+          },
+          tokens: tokens,
+        };
+        await messaging.sendEachForMulticast(message);
+        sentCount++;
+        await userDoc.ref.update({ lastShift1NotifiedAt: todayISO });
+      }
+
+      // 5. Shift 2 Wrap-up (06:00 PM / 18:00) for afternoon classes (02:00 PM - 06:00 PM)
+      const shift2Classes = todayClasses.filter(c => {
+        const start = timeToMinutes(c.startTime);
+        return start >= 13 * 60 && start <= 18 * 60;
+      });
+      if (shift2Classes.length > 0 && currentMinutes >= 18 * 60 && userData.lastShift2NotifiedAt !== todayISO) {
+        const message = {
+          notification: {
+            title: 'Shift 2 Completed! 🌤️',
+            body: `Your afternoon classes (${shift2Classes.length}) have ended. Tap to mark your attendance.`,
+          },
+          data: { type: 'SHIFT_WRAPUP', shift: '2', date: todayISO },
+          webpush: {
+            notification: {
+              title: 'Shift 2 Completed! 🌤️',
+              body: `Your afternoon classes (${shift2Classes.length}) have ended. Tap to mark your attendance.`,
+              icon: '/pwa-192x192.png',
+              badge: '/pwa-192x192.png',
+              data: { type: 'SHIFT_WRAPUP', shift: '2', date: todayISO }
+            }
+          },
+          tokens: tokens,
+        };
+        await messaging.sendEachForMulticast(message);
+        sentCount++;
+        await userDoc.ref.update({ lastShift2NotifiedAt: todayISO });
+      }
+
+      // 6. Night Daily Wrap-up (09:00 PM / 21:00)
+      if (todayClasses.length > 0 && currentMinutes >= 21 * 60 && userData.lastEveningNotifiedAt !== todayISO) {
+        const attendanceSnapshot = await db.collection("attendance")
+          .where("userId", "==", userId)
+          .where("date", "==", todayISO)
+          .get();
+        
+        const attendedRecords = attendanceSnapshot.docs.filter(d => d.data().status === 'present');
+        const attendedCount = attendedRecords.length;
+        const totalScheduled = todayClasses.length;
+
+        const message = {
+          notification: {
+            title: 'Daily Wrap-Up 🌙',
+            body: `You attended ${attendedCount} out of ${totalScheduled} scheduled class${totalScheduled !== 1 ? 'es' : ''} today.`,
+          },
+          data: { type: 'DAILY_WRAPUP', date: todayISO },
+          webpush: {
+            notification: {
+              title: 'Daily Wrap-Up 🌙',
+              body: `You attended ${attendedCount} out of ${totalScheduled} scheduled class${totalScheduled !== 1 ? 'es' : ''} today.`,
+              icon: '/pwa-192x192.png',
+              badge: '/pwa-192x192.png',
+              data: { type: 'DAILY_WRAPUP', date: todayISO }
+            }
+          },
+          tokens: tokens,
+        };
+        await messaging.sendEachForMulticast(message);
+        sentCount++;
+        await userDoc.ref.update({ lastEveningNotifiedAt: todayISO });
+      }
     }
 
     return new Response(`Cron completed. Sent ${sentCount} notifications.`, { status: 200 });

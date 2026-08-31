@@ -42,46 +42,9 @@ self.addEventListener('notificationclick', (event) => {
   const data = event.notification.data || {};
   const todayISO = data.date || new Date().toISOString().split('T')[0];
   const pollId = data.pollId || (data.subjectId ? `poll_${data.subjectId}_${todayISO}` : '');
-  
-  // 1. User clicked Present or Absent Action Button
-  if (action === 'present' || action === 'absent' || action === 'mark_present' || action === 'mark_absent' || action === 'mark_cancelled') {
-    const status = action.replace('mark_', ''); // 'present' | 'absent' | 'cancelled'
-    console.log(`[firebase-messaging-sw] Action button clicked: ${status}, pollId: ${pollId}, subjectId: ${data.subjectId}`);
+  const subjectId = data.subjectId || '';
 
-    event.waitUntil(
-      fetch('/.netlify/functions/attendance', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          pollId: pollId,
-          userId: data.userId,
-          subjectId: data.subjectId,
-          date: todayISO,
-          status: status
-        })
-      })
-      .then(async (res) => {
-        console.log(`[firebase-messaging-sw] Attendance API status: ${res.status}`);
-        // Notify any open window silently without focusing or opening
-        const clientList = await self.clients.matchAll({ type: 'window' });
-        for (const client of clientList) {
-          client.postMessage({
-            type: 'ATTENDANCE_UPDATED',
-            status: status,
-            subjectId: data.subjectId,
-            pollId: pollId
-          });
-        }
-      })
-      .catch((err) => {
-        console.error('[firebase-messaging-sw] Failed to send attendance API request:', err);
-      })
-    );
-    // App remains CLOSED. Do not openWindow or focus.
-    return;
-  }
-  
-  // 2. User clicked Reschedule Action Button
+  // 1. Reschedule action (for custom reminders)
   if (action === 'reschedule' && data.reminderId) {
     event.waitUntil(
       self.clients.matchAll({ type: 'window' }).then((clientList) => {
@@ -95,16 +58,28 @@ self.addEventListener('notificationclick', (event) => {
     return;
   }
   
-  // 3. User clicked Dismiss Action Button
   if (action === 'dismiss') {
     return;
   }
 
-  // 4. User clicked Notification Body / Question
-  // MUST open the app, navigate to poll, and display the in-app poll
-  const subjectId = data.subjectId || '';
+  // 2. Shift Wrap-Up Tap
+  if (data.type === 'SHIFT_WRAPUP' || data.shift) {
+    const shift = data.shift || '1';
+    event.waitUntil(
+      self.clients.matchAll({ type: 'window' }).then((clientList) => {
+        for (const client of clientList) {
+          client.postMessage({ type: 'SHOW_SHIFT_POLL', shift, date: todayISO });
+          if ('focus' in client) return client.focus();
+        }
+        if (self.clients.openWindow) return self.clients.openWindow(`/?openShift=${shift}&date=${todayISO}`);
+      })
+    );
+    return;
+  }
+
+  // 3. Default tap on notification -> Open app directly to poll/subject
   const title = event.notification.title || 'Did you attend the class?';
-  const body = event.notification.body || 'Did you attend your class today?';
+  const body = event.notification.body || 'Tap to mark your attendance.';
 
   event.waitUntil(
     self.clients.matchAll({ type: 'window' }).then((clientList) => {
