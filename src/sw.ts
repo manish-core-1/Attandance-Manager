@@ -28,7 +28,7 @@ self.addEventListener('push', (event: PushEvent) => {
     } catch (e) {}
   }
 
-  const options: NotificationOptions = {
+  const options = {
     body: notificationBody,
     icon: '/pwa-192x192.png',
     badge: '/pwa-192x192.png',
@@ -36,7 +36,7 @@ self.addEventListener('push', (event: PushEvent) => {
     actions: actions,
     tag: payload.data?.pollId || payload.data?.type || 'attendance-notification',
     renotify: true
-  };
+  } as NotificationOptions & { actions: typeof actions };
 
   event.waitUntil(
     self.registration.showNotification(notificationTitle, options)

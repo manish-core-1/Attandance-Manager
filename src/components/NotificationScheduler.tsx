@@ -10,7 +10,7 @@ import { messaging } from '../lib/firebase'
 import { getToken } from 'firebase/messaging'
 import { Dialog } from '../components/ui/dialog'
 import { Button } from '../components/ui/button'
-import { Check, X, BellRing, Volume2 } from 'lucide-react'
+import { Check, X, BellRing } from 'lucide-react'
 
 export function NotificationScheduler() {
   const timetable = useLiveQuery<TimetableEntry>('timetable')
@@ -18,7 +18,6 @@ export function NotificationScheduler() {
   const attendance = useLiveQuery<AttendanceRecord>('attendance')
   const { 
     notificationsEnabled,
-    alarmSoundEnabled,
     autoMorningEnabled, morningTime,
     autoPreClassEnabled,
     autoShift1Enabled, shift1Time,
