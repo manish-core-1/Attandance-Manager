@@ -2,9 +2,10 @@ import { useState, useEffect } from 'react'
 import { useLiveQuery, type CustomNotification, type TimetableEntry, type AttendanceRecord, type Subject } from '../lib/db'
 import { db } from '../lib/db'
 import { useSettingsStore } from '../lib/store'
+import { soundManager } from '../lib/sound'
 import { Card, CardContent } from '../components/ui/card'
 import { Button } from '../components/ui/button'
-import { Bell, Plus, Trash2, Clock, Sun, Moon, CheckCircle, CalendarIcon, BookOpen, Edit2 } from 'lucide-react'
+import { Bell, Plus, Trash2, Clock, Sun, Moon, CheckCircle, CalendarIcon, BookOpen, Edit2, Volume2 } from 'lucide-react'
 import { Dialog } from '../components/ui/dialog'
 import { useSearchParams } from 'react-router-dom'
 
@@ -26,6 +27,7 @@ export default function Reminders() {
 
   const {
     notificationsEnabled,
+    alarmSoundEnabled, setAlarmSoundEnabled,
     autoMorningEnabled, setAutoMorningEnabled, morningTime, setMorningTime,
     autoPreClassEnabled, setAutoPreClassEnabled,
     autoShift1Enabled, setAutoShift1Enabled, shift1Time, setShift1Time,
@@ -157,7 +159,36 @@ export default function Reminders() {
 
       {/* Auto Notifications Section */}
       <div className="space-y-4">
-        <h2 className="text-lg font-bold">Daily Routine Notifications</h2>
+        <div className="flex items-center justify-between">
+          <h2 className="text-lg font-bold">Daily Routine Notifications</h2>
+        </div>
+
+        {/* Alarm Ring Sound Control */}
+        <Card className="border-l-4 border-l-rose-500 bg-card shadow-sm">
+          <CardContent className="p-4 space-y-3">
+            <div className="flex items-start justify-between">
+              <div className="flex items-center gap-2">
+                <Volume2 className="w-5 h-5 text-rose-500" />
+                <h3 className="font-bold text-sm">Alarm Ring Sound</h3>
+              </div>
+              <label className="relative inline-flex items-center cursor-pointer">
+                <input type="checkbox" className="sr-only peer" checked={alarmSoundEnabled} onChange={(e) => setAlarmSoundEnabled(e.target.checked)} />
+                <div className="w-11 h-6 bg-muted border border-input peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-primary"></div>
+              </label>
+            </div>
+            <p className="text-xs text-muted-foreground">Play a clear chime/alarm ring when reminders and class alerts trigger.</p>
+            <div className="flex justify-end">
+              <Button 
+                variant="outline" 
+                size="sm" 
+                onClick={() => soundManager.playAlarm()}
+                className="gap-1.5 border-rose-500/40 hover:bg-rose-500/10 text-rose-500 font-semibold h-8 text-xs"
+              >
+                <Volume2 className="w-3.5 h-3.5" /> Test Alarm Sound
+              </Button>
+            </div>
+          </CardContent>
+        </Card>
         
         {/* 1. Morning Summary (08:00 AM) */}
         <Card className="border-l-4 border-l-yellow-500 shadow-sm">

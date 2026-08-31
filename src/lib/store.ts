@@ -34,6 +34,9 @@ interface SettingsState {
   eveningTime: string;
   setEveningTime: (time: string) => void;
 
+  alarmSoundEnabled: boolean;
+  setAlarmSoundEnabled: (enabled: boolean) => void;
+
   // Kept for backward compatibility
   autoAfterClassEnabled: boolean;
   setAutoAfterClassEnabled: (enabled: boolean) => void;
@@ -46,6 +49,8 @@ export const useSettingsStore = create<SettingsState>()(
       setTheme: (theme) => set({ theme }),
       notificationsEnabled: false,
       setNotificationsEnabled: (enabled) => set({ notificationsEnabled: enabled }),
+      alarmSoundEnabled: true,
+      setAlarmSoundEnabled: (enabled) => set({ alarmSoundEnabled: enabled }),
       user: null,
       setUser: (user) => set({ user }),
 

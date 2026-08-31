@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { useLiveQuery, type TimetableEntry, type AttendanceRecord, type Subject } from '../lib/db'
 import { db } from '../lib/db'
 import { useSettingsStore } from '../lib/store'
+import { soundManager } from '../lib/sound'
 import { Capacitor } from '@capacitor/core'
 import { LocalNotifications } from '@capacitor/local-notifications'
 import { PushNotifications } from '@capacitor/push-notifications'
@@ -9,7 +10,7 @@ import { messaging } from '../lib/firebase'
 import { getToken } from 'firebase/messaging'
 import { Dialog } from '../components/ui/dialog'
 import { Button } from '../components/ui/button'
-import { Check, X, BellRing } from 'lucide-react'
+import { Check, X, BellRing, Volume2 } from 'lucide-react'
 
 export function NotificationScheduler() {
   const timetable = useLiveQuery<TimetableEntry>('timetable')
@@ -17,6 +18,7 @@ export function NotificationScheduler() {
   const attendance = useLiveQuery<AttendanceRecord>('attendance')
   const { 
     notificationsEnabled,
+    alarmSoundEnabled,
     autoMorningEnabled, morningTime,
     autoPreClassEnabled,
     autoShift1Enabled, shift1Time,
@@ -170,6 +172,11 @@ export function NotificationScheduler() {
   useEffect(() => {
     (window as any).triggerTestNotification = async (title: string, body: string, actionTypeId?: string, extraData?: any) => {
       
+      // Play alarm ring sound if enabled
+      if (useSettingsStore.getState().alarmSoundEnabled) {
+        soundManager.playAlarm();
+      }
+
       // ALWAYS show in-app modal if the app is open so users can see exactly what it says without OS interference
       setInAppNotice({ 
         title, 
