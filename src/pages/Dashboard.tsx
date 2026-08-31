@@ -4,7 +4,7 @@ import { db, type Subject, type AttendanceRecord, type TimetableEntry } from '..
 import { Card, CardContent } from '../components/ui/card'
 import { CircularProgress } from '../components/ui/progress'
 import { Button } from '../components/ui/button'
-import { MoreVertical, Check, X, Edit2, RotateCcw, Trash2, Share2, Target, Clock, BellRing } from 'lucide-react'
+import { MoreVertical, Check, X, Edit2, RotateCcw, Trash2, Share2, Target } from 'lucide-react'
 import { Dialog } from '../components/ui/dialog'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '../components/ui/dropdown-menu'
 import { DropdownMenuSeparator } from '@radix-ui/react-dropdown-menu'
